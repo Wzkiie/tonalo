@@ -13,6 +13,7 @@ I18N.add('tr', {
   'Alle Songs zufällig': 'Tüm şarkıları karıştır',
   'Alle anzeigen': 'Tümünü göster',
   'Als Nächstes': 'Sıradaki',
+  'In der Warteschlange': 'Sırada',
   'Als Nächstes abspielen': 'Sonra çal',
   'Als Nächstes · {n} Songs, {dur}': 'Sıradaki · {n} şarkı, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'Sıradaki · {n} şarkı, {dur}',

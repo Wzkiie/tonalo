@@ -773,10 +773,11 @@ var Views = (function () {
   function queue() {
     var el = view();
     var holder = h('div');
-    var moving = -1, restList = null; // Song, der gerade verschoben wird (Stelle in der Warteschlange)
+    var moving = -1, upLists = []; // Song, der gerade verschoben wird (Stelle in der Warteschlange)
 
     function movingRow() {
-      var rows = restList ? U.$$('.track', restList) : [];
+      var rows = [];
+      upLists.forEach(function (l) { rows = rows.concat(U.$$('.track', l)); });
       return rows[moving - Player.index() - 1];
     }
     function startMove(k) {
@@ -819,19 +820,27 @@ var Views = (function () {
         holder.appendChild(h('h2.section-title', { text: T('Läuft gerade'), style: 'margin-top:10px' }));
         holder.appendChild(UI.trackList([q[idx]], { showCover: true, showAlbum: true, header: false, onPlay: function () { Player.toggle(); }, menuExtra: function () { return extra(idx); } }));
       }
-      var rest = q.slice(idx + 1);
-      if (rest.length) {
-        holder.appendChild(h('h2.section-title', { text: T.n(rest.length, 'Als Nächstes · {n} Song, {dur}', 'Als Nächstes · {n} Songs, {dur}', { dur: U.fmtDuration(rest.reduce(function (a, s) { return a + (s.duration || 0); }, 0)) }) }));
-        if (moving >= 0) holder.appendChild(h('div.move-hint', { text: T('▲ ▼ verschieben · OK ablegen') }));
-        restList = UI.trackList(rest, { showCover: true, showAlbum: true, header: false,
-          onPlay: function (i) { Player.jump(idx + 1 + i); },
+      // Songs added with "play next" first, in their own section, then the rest of the album or playlist
+      upLists = [];
+      var added = Math.min(Player.added(), q.length - idx - 1);
+      var section = function (from, songs, title) {
+        if (!songs.length) return;
+        holder.appendChild(h('h2.section-title', { text: title }));
+        if (moving >= 0 && !upLists.length) holder.appendChild(h('div.move-hint', { text: T('▲ ▼ verschieben · OK ablegen') }));
+        var list = UI.trackList(songs, { showCover: true, showAlbum: true, header: false,
+          onPlay: function (i) { Player.jump(from + i); },
           menuExtra: function (i) {
-            return (rest.length > 1 ? [{ icon: 'reorder', label: T('Verschieben'), action: function () { startMove(idx + 1 + i); } }] : []).concat(extra(idx + 1 + i));
+            return (q.length - idx - 1 > 1 ? [{ icon: 'reorder', label: T('Verschieben'), action: function () { startMove(from + i); } }] : []).concat(extra(from + i));
           } });
-        holder.appendChild(restList);
-        var mr = movingRow();
-        if (mr) mr.classList.add('moving');
-      } else restList = null;
+        holder.appendChild(list);
+        upLists.push(list);
+      };
+      var dur = function (songs) { return U.fmtDuration(songs.reduce(function (a, s) { return a + (s.duration || 0); }, 0)); };
+      var queued = q.slice(idx + 1, idx + 1 + added), rest = q.slice(idx + 1 + added);
+      section(idx + 1, queued, T('In der Warteschlange'));
+      section(idx + 1 + added, rest, T.n(rest.length, 'Als Nächstes · {n} Song, {dur}', 'Als Nächstes · {n} Songs, {dur}', { dur: dur(rest) }));
+      var mr = movingRow();
+      if (mr) mr.classList.add('moving');
       UI.refreshPlaying();
     }
     el.appendChild(holder);

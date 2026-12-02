@@ -13,6 +13,7 @@ I18N.add('pl', {
   'Alle Songs zufällig': 'Wszystkie utwory losowo',
   'Alle anzeigen': 'Pokaż wszystko',
   'Als Nächstes': 'Następne',
+  'In der Warteschlange': 'W kolejce',
   'Als Nächstes abspielen': 'Odtwórz jako następny',
   'Als Nächstes · {n} Songs, {dur}': 'Następne · utwory: {n}, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'Następne · utwory: {n}, {dur}',

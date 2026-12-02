@@ -540,13 +540,14 @@ struct QueueView: View {
                         SongRow(song: cur, showCover: true, swipe: false) { p.toggle() }
                     } header: { header("Now playing") }
                 }
-                Section {
-                    ForEach(rows(p.upNext)) { row in
-                        SongRow(song: row.song, showCover: true, holdMenu: false, swipe: false) { p.jump(to: p.index + 1 + row.offset) }
-                    }
-                    .onDelete { set in set.sorted(by: >).forEach { p.remove(at: p.index + 1 + $0) } }
-                    .onMove { from, to in p.moveUpNext(from: from, to: to) }
-                } header: { header(p.context.map { "Next from: \($0.name)" } ?? "Next in queue") }
+                // Songs added with "play next" get their own section, ahead of the rest of the album or playlist
+                let next = p.upNext, added = min(p.addedCount, next.count)
+                if added > 0 {
+                    upNext(Array(next[..<added]), from: 0, title: "In queue")
+                }
+                if added < next.count {
+                    upNext(Array(next[added...]), from: added, title: p.context.map { "Next from: \($0.name)" } ?? (added > 0 ? "Next up" : "Next in queue"))
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -558,6 +559,18 @@ struct QueueView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Color.canvas)
+    }
+
+    /// Part of what comes next; `from` counts from the song after the current one.
+    private func upNext(_ songs: [Song], from: Int, title: LocalizedStringKey) -> some View {
+        let p = app.player
+        return Section {
+            ForEach(rows(songs)) { row in
+                SongRow(song: row.song, showCover: true, holdMenu: false, swipe: false) { p.jump(to: p.index + 1 + from + row.offset) }
+            }
+            .onDelete { set in set.sorted(by: >).forEach { p.remove(at: p.index + 1 + from + $0) } }
+            .onMove { set, to in p.moveUpNext(from: IndexSet(set.map { $0 + from }), to: to + from) }
+        } header: { header(title) }
     }
 
     private func header(_ title: LocalizedStringKey) -> some View {

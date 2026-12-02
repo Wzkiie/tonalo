@@ -12,6 +12,7 @@ I18N.add('it', {
   'Alle Songs zufällig': 'Tutti i brani in casuale',
   'Alle anzeigen': 'Mostra tutto',
   'Als Nächstes': 'A seguire',
+  'In der Warteschlange': 'In coda',
   'Als Nächstes abspielen': 'Riproduci dopo',
   'Als Nächstes · {n} Songs, {dur}': 'A seguire · {n} brani, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'A seguire · {n} brano, {dur}',

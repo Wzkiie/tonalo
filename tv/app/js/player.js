@@ -458,11 +458,11 @@ var Player = (function () {
       var first = (opts && opts.shuffle && start === 0 && !(opts && opts.keepStart)) ? null : songs[start];
       original = songs.slice();
       var rest = U.shuffle(songs.filter(function (s, i) { return !first || i !== start; }));
-      queue = first ? [first].concat(rest) : rest;
+      addedEnd = 0; queue = first ? [first].concat(rest) : rest;
       index = 0;
     } else {
       original = null;
-      queue = songs.slice();
+      addedEnd = 0; queue = songs.slice();
       index = Math.min(start, queue.length - 1);
     }
     errorStreak = 0;
@@ -472,11 +472,16 @@ var Player = (function () {
     if (opts && opts.smart && shuffleOn) startSmart();
   }
 
+  var addedEnd = 0; // end of the songs added with "play next"
+
   function playNext(songs) {
     songs = U.asArray(songs);
     if (rm) return rAdd('playNext', songs);
     if (!queue.length) return playList(songs, 0);
-    Array.prototype.splice.apply(queue, [index + 1, 0].concat(songs));
+    // Songs added this way line up behind each other, before the rest of the album or playlist
+    var at = Math.min(Math.max(index + 1, addedEnd), queue.length);
+    Array.prototype.splice.apply(queue, [at, 0].concat(songs));
+    addedEnd = at + songs.length;
     if (original) original = original.concat(songs);
     emit('queue', queue); persist();
     U.toast(T.n(songs.length, 'Wird als Nächstes gespielt', '{n} Songs als Nächstes'));
@@ -498,7 +503,7 @@ var Player = (function () {
     songs = U.asArray(songs);
     if (!queue.length || index < 0) return playList(songs, 0, { context: ctx || context });
     endSmart();
-    queue = queue.slice(0, index + 1).concat(songs);
+    addedEnd = 0; queue = queue.slice(0, index + 1).concat(songs);
     original = null;
     shuffleOn = false;
     if (ctx) context = ctx;
@@ -524,6 +529,7 @@ var Player = (function () {
     if (rm) return rNo();
     var wasCurrent = i === index;
     var removed = queue.splice(i, 1)[0];
+    if (i < addedEnd) addedEnd--;
     if (original) original = original.filter(function (s) { return s !== removed; });
     if (i < index) index--;
     if (wasCurrent) {
@@ -634,11 +640,11 @@ var Player = (function () {
     if (on) {
       original = queue.slice();
       var rest = U.shuffle(queue.filter(function (s, i) { return i !== index; }));
-      queue = cur ? [cur].concat(rest) : rest;
+      addedEnd = 0; queue = cur ? [cur].concat(rest) : rest;
       index = 0;
     } else if (original) {
       // Läuft gerade ein Song von außerhalb der Liste, bleibt er als Erster und die Liste folgt
-      queue = cur && original.indexOf(cur) < 0 ? [cur].concat(original) : original;
+      addedEnd = 0; queue = cur && original.indexOf(cur) < 0 ? [cur].concat(original) : original;
       original = null;
       index = Math.max(0, queue.indexOf(cur));
     }
@@ -653,7 +659,7 @@ var Player = (function () {
   function removeSmart() {
     if (!smart) return;
     var cur = current();
-    queue = queue.filter(function (s, i) { return i <= index || !smartIds[s.id]; });
+    addedEnd = 0; queue = queue.filter(function (s, i) { return i <= index || !smartIds[s.id]; });
     index = Math.max(0, queue.indexOf(cur));
     endSmart();
   }
@@ -673,7 +679,7 @@ var Player = (function () {
       if ((i + 1 + lead) % 2 === 0 && k < outs.length) { smartIds[outs[k].id] = true; built.push(outs[k]); k++; }
     }
     smartPool = outs.slice(k);
-    queue = head.concat(built);
+    addedEnd = 0; queue = head.concat(built);
     emit('queue', queue); persist();
   }
 
@@ -905,7 +911,7 @@ var Player = (function () {
 
   function restore() {
     if (rm) return;
-    queue = U.ustore.get('queue', []) || [];
+    addedEnd = 0; queue = U.ustore.get('queue', []) || [];
     index = U.ustore.get('index', -1);
     repeat = U.ustore.get('repeat', 'off');
     shuffleOn = U.ustore.get('shuffle', false);
@@ -990,7 +996,7 @@ var Player = (function () {
     rState = s || null;
     rAt = at || Date.now();
     var active = !!s && !!s.active;
-    queue = active && s.queue ? s.queue : [];
+    addedEnd = 0; queue = active && s.queue ? s.queue : [];
     index = active && queue.length ? (s.index >= 0 ? s.index : 0) : -1;
     rOffset = active ? (+s.offset || 0) : 0;
     original = null;
@@ -1025,7 +1031,7 @@ var Player = (function () {
     clearInterval(rTimer); rTimer = null;
     rm = null; rState = null; rSig = '';
     var b = rSaved; rSaved = null;
-    queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
+    addedEnd = 0; queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
     shuffleOn = b ? b.shuffle : false; repeat = b ? b.repeat : 'off'; context = b ? b.context : null; station = null;
     if (!quiet) { emit('track', current()); emit('queue', queue); emit('mode'); emit('state'); emit('time'); }
   }
@@ -1119,6 +1125,8 @@ var Player = (function () {
     },
     playList: playList,
     playNext: playNext,
+    // How many songs added with "play next" are still ahead, right after the current one
+    added: function () { return rm ? 0 : Math.max(0, Math.min(addedEnd, queue.length) - index - 1); },
     enqueue: enqueue,
     move: move,
     jump: jump,

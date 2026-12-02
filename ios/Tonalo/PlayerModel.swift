@@ -21,6 +21,10 @@ final class PlayerModel {
 
     private(set) var queue: [Song] = []
     private(set) var index = -1
+    /// End of the songs added with "play next": they line up behind each other, before the rest of the album or playlist.
+    private var addedEnd = 0
+    /// How many songs added with "play next" are still ahead, right after the current one.
+    var addedCount: Int { max(0, min(addedEnd, queue.count) - index - 1) }
     private(set) var isPlaying = false
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
@@ -195,11 +199,11 @@ final class PlayerModel {
         endSmart()
         if shuffled {
             original = songs
-            queue = songs.shuffled()
+            addedEnd = 0; queue = songs.shuffled()
             index = 0
         } else {
             original = nil
-            queue = songs
+            addedEnd = 0; queue = songs
             index = min(max(start, 0), songs.count - 1)
         }
         shuffle = shuffled
@@ -287,7 +291,7 @@ final class PlayerModel {
         }
         // Songs from outside that found no place stay at the end rather than getting lost
         mixed.append(contentsOf: more.prefix(earlier.count))
-        queue = Array(queue[0...index]) + mixed
+        addedEnd = 0; queue = Array(queue[0...index]) + mixed
         persist()
         updateNowPlaying()
         if isPlaying { preload() }
@@ -314,7 +318,7 @@ final class PlayerModel {
     func cue(_ songs: [Song], context: Context? = nil) {
         guard !songs.isEmpty else { return }
         endSmart()
-        queue = songs; index = 0; position = 0; original = nil; shuffle = false
+        addedEnd = 0; queue = songs; index = 0; position = 0; original = nil; shuffle = false
         self.context = context
         duration = Double(songs[0].duration ?? 0)
         persist()
@@ -333,7 +337,9 @@ final class PlayerModel {
     func playNext(_ songs: [Song]) {
         if tvName != nil { addOnTV(songs, next: true); return }
         guard !queue.isEmpty else { return play(songs) }
-        queue.insert(contentsOf: songs, at: index + 1)
+        let at = min(max(index + 1, addedEnd), queue.count)
+        queue.insert(contentsOf: songs, at: at)
+        addedEnd = at + songs.count
         original?.append(contentsOf: songs)
         persist()
         if isPlaying { preload() }
@@ -368,6 +374,7 @@ final class PlayerModel {
         // On the TV, the new set takes the place of what was queued there – not just added at the end
         if tvName != nil, !tvGuest, current != nil { return tv?.replaceUpNext(songs, dj: context?.kind == .dj) ?? () }
         guard tvName == nil, queue.indices.contains(index) else { return enqueue(songs) }
+        addedEnd = 0
         queue.removeSubrange((index + 1)...)
         queue.append(contentsOf: songs)
         original = nil
@@ -414,6 +421,7 @@ final class PlayerModel {
         let gone = queue.remove(at: i)
         if let k = original?.firstIndex(where: { $0.id == gone.id }) { original?.remove(at: k) } // or it would come back when shuffle goes off
         if i < index { index -= 1 }
+        if i < addedEnd { addedEnd -= 1 }
         persist()
         if isPlaying { preload() }
     }
@@ -536,7 +544,7 @@ final class PlayerModel {
             // By id: the copy in the queue may have gotten a heart since, so it no longer equals the saved one.
             // After a restart the original order is gone (not saved): then shuffle just goes off and the queue stays as it is.
             if let original {
-                queue = original
+                addedEnd = 0; queue = original
                 if let k = queue.firstIndex(where: { $0.id == cur.id }) {
                     index = k
                 } else {
@@ -550,7 +558,7 @@ final class PlayerModel {
         } else {
             original = queue
             var rest = queue; rest.remove(at: index)
-            queue = [cur] + rest.shuffled()
+            addedEnd = 0; queue = [cur] + rest.shuffled()
             index = 0
         }
         shuffle.toggle()
@@ -651,7 +659,7 @@ final class PlayerModel {
         player.pause()
         player.replaceCurrentItem(with: nil)
         endSmart()
-        queue = []; index = -1; position = 0; duration = 0; original = nil; context = nil
+        addedEnd = 0; queue = []; index = -1; position = 0; duration = 0; original = nil; context = nil
         remoteOffer = nil; remoteSave?.cancel(); remoteSignature = ""; localChange = .distantPast; unsynced = false
         cancelSleepTimer()
         prefetcher.clear()
@@ -680,7 +688,7 @@ final class PlayerModel {
         guard let key = storageKey, let data = UserDefaults.standard.data(forKey: key),
               let s = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         endSmart()
-        queue = s.queue
+        addedEnd = 0; queue = s.queue
         smartIds = Set(s.smartIds ?? []) // the marks come back; whether it still weaves does not
         index = queue.indices.contains(s.index) ? s.index : (queue.isEmpty ? -1 : 0)
         let fresh = Date().timeIntervalSince(s.savedAt ?? .distantPast) < Self.resumeWindow
@@ -769,7 +777,7 @@ final class PlayerModel {
     private func take(_ offer: RemoteQueue, play: Bool) {
         remoteOffer = nil
         endSmart()
-        queue = offer.songs; index = offer.index; original = nil; shuffle = false; context = nil
+        addedEnd = 0; queue = offer.songs; index = offer.index; original = nil; shuffle = false; context = nil
         errorStreak = 0
         if play {
             load(autoplay: true, startAt: offer.position) // chosen on purpose: from where the other device stopped
@@ -1157,7 +1165,7 @@ final class PlayerModel {
         // From here on `at` is on this phone's clock: the TV's or computer's clock may be off
         if let sent = s.sent, let at = s.at { tvState?.at = Date().timeIntervalSince1970 * 1000 - max(0, sent - at) }
         let songs = s.queue ?? []
-        queue = songs
+        addedEnd = 0; queue = songs
         index = songs.indices.contains(s.index ?? -1) ? s.index ?? 0 : (songs.isEmpty ? -1 : 0)
         tvOffset = s.offset ?? 0
         original = nil
@@ -1188,7 +1196,7 @@ final class PlayerModel {
         isPlaying = false
         // A guest goes back to its own music (or none); the own TV's music stays here, paused, to go on with
         if !guest, st == nil, current != nil { persist(sync: false); return }
-        queue = []; index = -1; position = 0; duration = 0; original = nil; context = nil; shuffle = false; repeatMode = .off
+        addedEnd = 0; queue = []; index = -1; position = 0; duration = 0; original = nil; context = nil; shuffle = false; repeatMode = .off
         restore()
     }
 

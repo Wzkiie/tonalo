@@ -12,6 +12,7 @@ I18N.add('en', {
   'Alle Songs zufällig': 'Shuffle all songs',
   'Alle anzeigen': 'Show all',
   'Als Nächstes': 'Up next',
+  'In der Warteschlange': 'Next in queue',
   'Als Nächstes abspielen': 'Play next',
   'Als Nächstes · {n} Songs, {dur}': 'Up next · {n} songs, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'Up next · {n} song, {dur}',
