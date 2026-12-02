@@ -8,6 +8,8 @@ struct HomeView: View {
     var reselected = 0
     @State private var filter = Filter.all
     @State private var sections: [HomeSection] = []
+    /// The year's story, offered in December and January.
+    @State private var storyReview: YearReview?
     @State private var playlists: [Playlist] = []
     @State private var stations: [Station] = []
     @State private var genres: [Genre] = []
@@ -42,6 +44,8 @@ struct HomeView: View {
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.current?.serverURL ?? "")\(Theme.shared.hiddenHomeRows.sorted())\(app.isOnline)\(app.playlistsVersion)") { await load() }
         .refreshable { await pulled { await Task { await load() }.value; await app.books.load(force: true) } }
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.books.connected)") { await app.books.load() }
+        .task(id: app.currentId) { storyReview = await YearStoryTile.load(app) }
+        .onReceive(NotificationCenter.default.publisher(for: ListenLog.changed)) { _ in Task { storyReview = await YearStoryTile.load(app) } }
         .onChange(of: app.books.connected) { _, on in if !on && filter == .books { filter = .all } }
         .onChange(of: reselected) {
             // Like the tab bar of any iPhone app: the open tab tapped again goes to the top
@@ -77,6 +81,7 @@ struct HomeView: View {
 
     @ViewBuilder private var allContent: some View {
         quickGrid
+        if let storyReview { YearStoryTile(review: storyReview) { self.storyReview = nil } }
         if !app.books.continueListening.isEmpty {
             BookShelf(title: String(localized: "Continue listening"), items: app.books.continueListening)
         }

@@ -119,6 +119,7 @@ struct YearReviewView: View {
     @State private var computed: YearReview?
     @State private var years: [Int] = []
     @State private var serverTop: [Album] = []
+    @State private var launch: StoryLaunch?
 
     var body: some View {
         let review = computed ?? YearReview(year: year, listens: [])
@@ -133,6 +134,13 @@ struct YearReviewView: View {
                     Text("Nothing counted yet for \(String(year)). A song counts once you have heard half of it, or four minutes.")
                         .font(.system(size: 15)).foregroundStyle(Color.subtle)
                 } else {
+                    Button { launch = StoryLaunch(review: review) } label: {
+                        Label("Play your year as a story", systemImage: "play.fill")
+                            .font(.system(size: 16, weight: .bold)).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Capsule().fill(.white))
+                    }
+                    .buttonStyle(.plain)
                     stats(review)
                     if let artist = review.topArtists.first { topArtist(artist) }
                     songs(review)
@@ -152,6 +160,7 @@ struct YearReviewView: View {
         .onReceive(NotificationCenter.default.publisher(for: ListenLog.changed)) { _ in reload() }
         .onChange(of: app.currentId) { reload() }
         .onChange(of: year) { computed = YearReview(year: year, listens: listens) }
+        .fullScreenCover(item: $launch) { YearStoryView(review: $0.review, name: app.storyName) }
         .task(id: app.currentId) {
             serverTop = [] // not the last account's albums while the new ones load
             serverTop = (try? await app.client?.albumList("frequent", size: 10)) ?? []
@@ -171,15 +180,21 @@ struct YearReviewView: View {
 
     private func hero(_ r: YearReview) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your \(String(r.year)) in music").font(.system(size: 15, weight: .semibold)).opacity(0.9)
-            Text(r.minutes.formatted()).font(.system(size: 56, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(1)
-            Text("minutes of music").font(.system(size: 17, weight: .semibold))
+            Text("Your \(String(r.year)) in music").font(.story(15, .heavy)).foregroundStyle(StoryPalette.violet.ink)
+            Text(r.minutes.formatted()).font(.story(54)).minimumScaleFactor(0.5).lineLimit(1)
+            Text("minutes of music").font(.story(17, .heavy))
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(LinearGradient(colors: [Color.accent, Color.accent.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 16))
+        // The same moving light as the story, so the page and the story look like one
+        .background {
+            ZStack {
+                StoryBackground(kind: .blobs, palette: .violet)
+                Color.black.opacity(0.2)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
     }
 

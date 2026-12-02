@@ -22,6 +22,12 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
+        AppRelease(version: "1.6.0", items: [
+            .init(icon: "sparkles", color: .purple, title: "Your year as a story",
+                  text: "In December and January, Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. Tap the X to hide the tile."),
+            .init(icon: "text.append", color: .green, title: "Added songs keep their order",
+                  text: "Songs you add to play next line up in the order you added them, in their own section of the queue, ahead of the rest of the album or playlist."),
+        ]),
         AppRelease(version: "1.5.3", items: [
             .init(icon: "clock.arrow.circlepath", color: .blue, title: "Recently played",
                   text: "Every song you hear on this iPhone, by day, in your library. It stays on your iPhone."),

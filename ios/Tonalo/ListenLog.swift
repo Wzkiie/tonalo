@@ -45,6 +45,26 @@ enum ListenLog {
         return listens
     }
 
+    /// The same as `all`, read off the main thread: for the home page, which shouldn't wait for a file of a few megabytes.
+    static func load(_ account: UUID?) async -> [Listen] {
+        guard let account else { return [] }
+        if let cache, cache.account == account { return cache.listens }
+        let url = file(account)
+        let started = generation
+        let listens = await withCheckedContinuation { done in writer.async { done.resume(returning: read(url)) } }
+        if generation == started, cache?.account != account { cache = (account, listens) }
+        return cache?.account == account ? cache!.listens : listens
+    }
+
+    #if DEBUG
+    /// Screenshots and tests: made-up listens, kept in memory only, never written over the real file.
+    static func seed(_ listens: [Listen], account: UUID) {
+        cache = (account, listens)
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+    static var seeded = false
+    #endif
+
     /// Reads the log ahead, off the main thread, so counting the first song after the start doesn't stall playback.
     static func warm(_ account: UUID?) {
         guard let account, cache?.account != account else { return }
@@ -68,6 +88,9 @@ enum ListenLog {
 
     static func note(_ song: Song, account: UUID?, at date: Date = Date()) {
         guard let account else { return }
+        #if DEBUG
+        if seeded { return } // made-up listens must never reach the file
+        #endif
         var slim = song
         slim.playCount = nil // changes with every play, says nothing here
         var list = all(account)
@@ -118,6 +141,9 @@ enum ListenLog {
     private static func save(_ list: [Listen], account: UUID) {
         cache = (account, list)
         NotificationCenter.default.post(name: changed, object: nil)
+        #if DEBUG
+        if seeded { return }
+        #endif
         let url = file(account)
         writer.async {
             if let data = try? JSONEncoder().encode(list) { try? data.write(to: url, options: .atomic) }
@@ -136,6 +162,20 @@ struct YearReview {
         var song: Song?
         /// The id is the server's id, not a name used because the server sent none.
         var hasId = false
+        var minutes = 0
+    }
+
+    /// The most played song of the year among those released in one year (the time machine).
+    struct Era: Identifiable {
+        var id: Int { year }
+        let year: Int
+        let song: Song
+        let plays: Int
+    }
+
+    /// What the year says about the listener. Worked out from how widely and how often the songs were played.
+    enum Listener: String {
+        case explorer, devoted, repeater, allRounder
     }
 
     let year: Int
@@ -149,6 +189,18 @@ struct YearReview {
     let topGenres: [Entry]
     /// Month (1–12) with the most listening and its minutes.
     let busiestMonth: (month: Int, minutes: Int)?
+    let albumCount: Int
+    let genreCount: Int
+    /// The most played song of each artist in `topArtists`, by the artist's id.
+    let artistSongs: [String: Song]
+    /// The most played song of each genre in `topGenres`.
+    let genreSongs: [String: Song]
+    /// The release year in the middle of all listens, and the decade heard most. Only from songs with a year.
+    let medianReleaseYear: Int?
+    let topDecade: Int?
+    /// Oldest release year first.
+    let eras: [Era]
+    let listener: Listener
 
     init(year: Int, listens all: [Listen], calendar: Calendar = .current) {
         let list = all.filter { calendar.component(.year, from: $0.at) == year }
@@ -165,22 +217,72 @@ struct YearReview {
                 .prefix(limit).map { $0 }
         }
 
+        func minutesOf(_ ls: [Listen]) -> Int { ls.reduce(0) { $0 + ($1.song.duration ?? 0) } / 60 }
+        /// The song played most often in a group, the newest copy of it (titles and covers change on the server).
+        func favorite(_ ls: [Listen]) -> Song {
+            let counts = Dictionary(grouping: ls, by: \.song.id)
+            let best = counts.max { $0.value.count != $1.value.count ? $0.value.count < $1.value.count : $0.key > $1.key }!
+            return best.value.last!.song
+        }
+
         topSongs = top({ $0.id }, limit: 50) { id, ls in
             let s = ls.last!.song
-            return Entry(id: id, title: s.title, detail: s.artist, cover: s.coverArt ?? s.albumId, plays: ls.count, song: s)
+            return Entry(id: id, title: s.title, detail: s.artist, cover: s.coverArt ?? s.albumId, plays: ls.count, song: s, minutes: minutesOf(ls))
         }
         // Artists by id where the server sends one, else by name
-        topArtists = top({ $0.artistId ?? $0.artist }) { id, ls in
+        var artistSongs: [String: Song] = [:]
+        let artists = top({ $0.artistId ?? $0.artist }) { id, ls in
             let s = ls.last!.song
-            return Entry(id: id, title: s.artist ?? "", cover: s.artistId, plays: ls.count)
+            artistSongs[id] = favorite(ls)
+            return Entry(id: id, title: s.artist ?? "", cover: s.artistId, plays: ls.count, minutes: minutesOf(ls))
         }
+        topArtists = artists
         topAlbums = top({ $0.albumId ?? $0.album }) { id, ls in
             let s = ls.last!.song
-            return Entry(id: id, title: s.album ?? "", detail: s.artist, cover: s.coverArt ?? s.albumId, plays: ls.count, hasId: s.albumId == id)
+            return Entry(id: id, title: s.album ?? "", detail: s.artist, cover: s.coverArt ?? s.albumId, plays: ls.count,
+                         song: favorite(ls), hasId: s.albumId == id, minutes: minutesOf(ls))
         }
-        topGenres = top({ $0.genre }, limit: 3) { id, ls in Entry(id: id, title: id, plays: ls.count) }
+        var genreSongs: [String: Song] = [:]
+        let genres = top({ $0.genre }) { id, ls in
+            genreSongs[id] = favorite(ls)
+            return Entry(id: id, title: id, plays: ls.count, minutes: minutesOf(ls))
+        }
+        topGenres = genres
+        // `top` keeps only the first few, but the dictionaries were filled for every group: trim them to those shown
+        self.artistSongs = artistSongs.filter { k, _ in artists.contains { $0.id == k } }
+        self.genreSongs = genreSongs.filter { k, _ in genres.contains { $0.id == k } }
         songCount = Set(list.map(\.song.id)).count
         artistCount = Set(list.compactMap { $0.song.artistId ?? $0.song.artist }).count
+        albumCount = Set(list.compactMap { $0.song.albumId ?? $0.song.album }).count
+        genreCount = Set(list.compactMap { $0.song.genre?.isEmpty == false ? $0.song.genre : nil }).count
+
+        // Release years: a year of 0 or one far in the future is a missing tag, not a year
+        let dated = list.compactMap { l -> (Int, Listen)? in
+            guard let y = l.song.year, y > 1900, y <= year else { return nil }
+            return (y, l)
+        }
+        let released = dated.map(\.0).sorted()
+        medianReleaseYear = released.isEmpty ? nil : released[released.count / 2]
+        topDecade = Dictionary(grouping: released) { $0 / 10 * 10 }
+            .max { $0.value.count != $1.value.count ? $0.value.count < $1.value.count : $0.key < $1.key }?.key
+        eras = Dictionary(grouping: dated, by: \.0)
+            .map { y, ls in
+                let song = favorite(ls.map(\.1))
+                return Era(year: y, song: song, plays: ls.filter { $0.1.song.id == song.id }.count)
+            }
+            .sorted { $0.year < $1.year }
+
+        // Few repeats over many artists: exploring. One artist with a large share: devoted. Few songs played over
+        // and over: on repeat. Too little listening says nothing yet, so that stays the even "all-rounder".
+        let songs = Set(list.map(\.song.id)).count
+        let share = Double(artists.first?.plays ?? 0) / Double(max(list.count, 1))
+        let perSong = Double(list.count) / Double(max(songs, 1))
+        let perArtist = Double(Set(list.compactMap { $0.song.artistId ?? $0.song.artist }).count) / Double(max(list.count, 1))
+        if list.count < 20 { listener = .allRounder }
+        else if share >= 0.25 { listener = .devoted }
+        else if perSong >= 4 { listener = .repeater }
+        else if perArtist >= 0.3 { listener = .explorer }
+        else { listener = .allRounder }
 
         let byMonth = Dictionary(grouping: list) { calendar.component(.month, from: $0.at) }
             .mapValues { $0.reduce(0) { $0 + ($1.song.duration ?? 0) } / 60 }

@@ -7130,6 +7130,576 @@
           }
         }
       }
+    },
+    "%@ led the way." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorne lag %@."
+          }
+        }
+      }
+    },
+    "%@ was with you all year: %lld of your plays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ war das ganze Jahr bei dir: %2$lld deiner Wiedergaben."
+          }
+        }
+      }
+    },
+    "%lld albums in your year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Alben in deinem Jahr"
+          }
+        }
+      }
+    },
+    "%lld genres in one year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Genres in einem Jahr"
+          }
+        }
+      }
+    },
+    "%lld minutes of music in one month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Minuten Musik in einem Monat."
+          }
+        }
+      }
+    },
+    "%lld songs came along this year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Songs waren dieses Jahr dabei"
+          }
+        }
+      }
+    },
+    "%lld× this year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld× in diesem Jahr"
+          }
+        }
+      }
+    },
+    "A bit of everything, nothing too much. A well-balanced year." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von allem etwas, von nichts zu viel. Ein ausgewogenes Jahr."
+          }
+        }
+      }
+    },
+    "All-rounder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allrounder"
+          }
+        }
+      }
+    },
+    "Card %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karte %1$lld von %2$lld"
+          }
+        }
+      }
+    },
+    "Devoted fan" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treuer Fan"
+          }
+        }
+      }
+    },
+    "Explorer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entdecker"
+          }
+        }
+      }
+    },
+    "Minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuten"
+          }
+        }
+      }
+    },
+    "Most of what you heard came out in the %@s." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das meiste, was du gehört hast, erschien in den %@ern."
+          }
+        }
+      }
+    },
+    "On average, your music is from" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Schnitt stammt deine Musik aus dem Jahr"
+          }
+        }
+      }
+    },
+    "On repeat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauerschleife"
+          }
+        }
+      }
+    },
+    "One of them was your favorite. Let's count down." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einer davon war dein Liebling. Zählen wir runter."
+          }
+        }
+      }
+    },
+    "Play your year as a story" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Jahr als Story ansehen"
+          }
+        }
+      }
+    },
+    "Plays" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergaben"
+          }
+        }
+      }
+    },
+    "Ready, %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, %@?"
+          }
+        }
+      }
+    },
+    "Ready?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit?"
+          }
+        }
+      }
+    },
+    "Save as playlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Playlist speichern"
+          }
+        }
+      }
+    },
+    "Saved to your playlists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In deinen Playlists gespeichert"
+          }
+        }
+      }
+    },
+    "Share card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karte teilen"
+          }
+        }
+      }
+    },
+    "Sound off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton aus"
+          }
+        }
+      }
+    },
+    "Sound on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton an"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starten"
+          }
+        }
+      }
+    },
+    "Swipe through the stack to find your top album." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wisch durch den Stapel bis zu deinem Top-Album."
+          }
+        }
+      }
+    },
+    "Swipe up or tap to open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach oben wischen oder tippen zum Öffnen"
+          }
+        }
+      }
+    },
+    "Tap another genre to hear it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf ein anderes Genre, um reinzuhören"
+          }
+        }
+      }
+    },
+    "Tap to flip, swipe for the next card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippen zum Umdrehen, wischen für die nächste Karte"
+          }
+        }
+      }
+    },
+    "That's %lld hours of music, start to finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das sind %lld Stunden Musik am Stück."
+          }
+        }
+      }
+    },
+    "The playlist couldn't be saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Playlist konnte nicht gespeichert werden."
+          }
+        }
+      }
+    },
+    "Time for a trip through time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit für eine Zeitreise"
+          }
+        }
+      }
+    },
+    "Top songs %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top-Songs %@"
+          }
+        }
+      }
+    },
+    "What kind of listener are you?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was für ein Hörer bist du?"
+          }
+        }
+      }
+    },
+    "When a song is good, you play it again. And again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn ein Song gut ist, hörst du ihn nochmal. Und nochmal."
+          }
+        }
+      }
+    },
+    "You got around: %lld artists in one year. Something new kept making you curious." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du warst viel unterwegs: %lld Künstler in einem Jahr. Immer wieder hat dich etwas Neues neugierig gemacht."
+          }
+        }
+      }
+    },
+    "Your most played song by %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein meistgehörter Song von %@"
+          }
+        }
+      }
+    },
+    "Your most played song from every year your music came out." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein meistgehörter Song aus jedem Jahr, aus dem deine Musik stammt."
+          }
+        }
+      }
+    },
+    "Your songs, artists and minutes, card by card." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Songs, Künstler und Minuten, Karte für Karte."
+          }
+        }
+      }
+    },
+    "Your strongest month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein stärkster Monat"
+          }
+        }
+      }
+    },
+    "Your top album" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Top-Album"
+          }
+        }
+      }
+    },
+    "Your top artists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Top-Künstler"
+          }
+        }
+      }
+    },
+    "Your top genres" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Top-Genres"
+          }
+        }
+      }
+    },
+    "Your top song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Top-Song"
+          }
+        }
+      }
+    },
+    "Your top songs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Top-Songs"
+          }
+        }
+      }
+    },
+    "Your year in minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Jahr in Minuten"
+          }
+        }
+      }
+    },
+    "“%@” by %@ is your most played song from %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ von %2$@ ist dein meistgehörter Song aus %3$@."
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausblenden"
+          }
+        }
+      }
+    },
+    "Hidden. Your year stays in Recently played." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendet. Dein Jahr findest du weiter unter „Zuletzt gespielt“."
+          }
+        }
+      }
+    },
+    "Next up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Nächstes"
+          }
+        }
+      }
+    },
+    "In queue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Warteschlange"
+          }
+        }
+      }
+    },
+    "Your year as a story" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Jahr als Story"
+          }
+        }
+      }
+    },
+    "In December and January, Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. Tap the X to hide the tile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Dezember und Januar zeigt dir die Startseite dein Musikjahr als Story: Minuten, Top-Songs, Künstler, Genres und mehr, Karte für Karte, mit deinen eigenen Songs dazu. Teile eine Karte oder speichere deine Top-Songs als Playlist. Mit dem X blendest du die Kachel aus."
+          }
+        }
+      }
+    },
+    "Added songs keep their order" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügte Songs bleiben in Reihenfolge"
+          }
+        }
+      }
+    },
+    "Songs you add to play next line up in the order you added them, in their own section of the queue, ahead of the rest of the album or playlist." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs, die du als Nächstes hinzufügst, kommen in der Reihenfolge, in der du sie hinzugefügt hast, in einem eigenen Abschnitt der Warteschlange und vor dem Rest von Album oder Playlist."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
