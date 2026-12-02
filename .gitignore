@@ -12,6 +12,10 @@ ios/Local.xcconfig
 *NOTIZEN*.md
 *-POST.md
 
+# Claude Code: Projektanweisungen bleiben lokal
+CLAUDE.md
+CLAUDE.local.md
+
 # Cloudflare-Hochladen
 site/.wrangler/
 
