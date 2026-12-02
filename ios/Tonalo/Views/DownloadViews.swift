@@ -85,7 +85,7 @@ struct DownloadsView: View {
                 LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: store.totalBytes, countStyle: .file))
                 LabeledContent("Songs", value: "\(songs.count)")
                 if !songs.isEmpty {
-                    PlayButtons(playing: app.player.isPlaying(from: .downloads, id: nil),
+                    PlayButtons(playing: app.player.isPlaying(from: .downloads, id: nil), from: .downloads,
                                 play: { app.player.play(songs, context: .init(kind: .downloads, name: String(localized: "Downloads"))) },
                                 shuffle: { app.player.play(songs, shuffled: true, context: .init(kind: .downloads, name: String(localized: "Downloads"))) })
                         .listRowBackground(Color.clear)

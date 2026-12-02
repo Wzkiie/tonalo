@@ -15,6 +15,7 @@ enum PlayHistory {
         case .artist: context.id.map { "r" + $0 }
         case .favorites: "favorites"
         case .downloads: "downloads"
+        case .history: "history"
         default: nil
         }
     }

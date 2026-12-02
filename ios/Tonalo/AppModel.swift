@@ -452,6 +452,7 @@ final class AppModel {
         ServerSession.shared.networkChanged()
         DownloadStore.deleteAccount(id)
         PlayHistory.forget(id)
+        ListenLog.forget(id)
         RecentStore.forget(account: id)
         SearchPool.forget(id)
         LibraryCache.deleteAccount(id)

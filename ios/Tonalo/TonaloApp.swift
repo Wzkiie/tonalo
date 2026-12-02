@@ -49,6 +49,8 @@ enum Route: Hashable {
     case playlists
     case favorites
     case downloads
+    case history
+    case yearReview
     case stations
     case settings
     case devices
@@ -81,6 +83,8 @@ extension View {
             case .playlists: PlaylistsView()
             case .favorites: FavoritesView()
             case .downloads: DownloadsView()
+            case .history: HistoryView()
+            case .yearReview: YearReviewView()
             case .stations: StationsView()
             case .settings: SettingsView()
             case .devices: DevicesView()

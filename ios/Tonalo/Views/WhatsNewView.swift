@@ -22,6 +22,18 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
+        AppRelease(version: "1.5.3", items: [
+            .init(icon: "clock.arrow.circlepath", color: .blue, title: "Recently played",
+                  text: "Every song you hear on this iPhone, by day, in your library. It stays on your iPhone."),
+            .init(icon: "sparkles", color: .purple, title: "Your year in music",
+                  text: "Minutes, top songs, artists, albums and your busiest month, worked out on your iPhone. It fills up from this version on."),
+            .init(icon: "text.append", color: .green, title: "Queue your way",
+                  text: "Albums and playlists can play next or go to the end of the queue. Under Appearance you choose what a swipe to the right does."),
+            .init(icon: "plus.circle", color: .orange, title: "New playlists in the library",
+                  text: "Make a new playlist with the plus at the top of your library."),
+            .init(icon: "textformat", color: .blue, title: "Small things",
+                  text: "Long song names scroll in the player, the shuffle button lights up while shuffle is on, and the search keeps your last 20 searches."),
+        ]),
         AppRelease(version: "1.5.2", items: [
             .init(icon: "sparkles", color: .purple, title: "Smart Shuffle",
                   text: "Shuffle a playlist and a new song that fits follows every two songs. Choose it at the shuffle button of a playlist, or press the shuffle button in the player again."),
@@ -492,7 +504,7 @@ private struct PlayingPreview: View {
                         Capsule().fill(Color.white.opacity(0.18)).frame(width: 58, height: 5)
                     }
                     Spacer(minLength: 0)
-                    if on { PlayingBars(active: shown).frame(width: 16, height: 14).transition(.scale.combined(with: .opacity)) }
+                    if on { PlayingBars(active: shown).frame(width: 14, height: 12).transition(.scale.combined(with: .opacity)) }
                 }
                 .padding(8)
                 .background(on ? Color.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
