@@ -10,6 +10,9 @@ struct HomeView: View {
     @State private var sections: [HomeSection] = []
     /// The year's story, offered in December and January.
     @State private var storyReview: YearReview?
+    @AppStorage(StorySeason.onKey) private var storySeasonOn = true
+    @AppStorage(StorySeason.fromKey) private var storySeasonFrom = 12
+    @AppStorage(StorySeason.toKey) private var storySeasonTo = 1
     @State private var playlists: [Playlist] = []
     @State private var stations: [Station] = []
     @State private var genres: [Genre] = []
@@ -44,7 +47,9 @@ struct HomeView: View {
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.current?.serverURL ?? "")\(Theme.shared.hiddenHomeRows.sorted())\(app.isOnline)\(app.playlistsVersion)") { await load() }
         .refreshable { await pulled { await Task { await load() }.value; await app.books.load(force: true) } }
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.books.connected)") { await app.books.load() }
-        .task(id: app.currentId) { storyReview = await YearStoryTile.load(app) }
+        .task(id: "\(app.currentId?.uuidString ?? "")-\(YearStoryTile.season ?? 0)-\(storySeasonOn)\(storySeasonFrom)\(storySeasonTo)") {
+            storyReview = await YearStoryTile.load(app)
+        }
         .onReceive(NotificationCenter.default.publisher(for: ListenLog.changed)) { _ in Task { storyReview = await YearStoryTile.load(app) } }
         .onChange(of: app.books.connected) { _, on in if !on && filter == .books { filter = .all } }
         .onChange(of: reselected) {
@@ -1583,11 +1588,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private func bookMenu(_ item: Item) -> some View {
-        if case .book(let b, _) = item {
-            Button { app.books.toggleFavorite(b) } label: {
-                app.books.isFavorite(b.id) ? Label("Remove from favorites", systemImage: "heart.slash") : Label("Add to favorites", systemImage: "heart")
-            }
-        }
+        if case .book(let b, _) = item { BookItemMenu(item: b) }
         if case .author(let a, _) = item { AuthorFavoriteMenu(id: a.id, name: a.name) }
     }
 

@@ -36,7 +36,6 @@ struct HistoryView: View {
                     .disabled(songs.isEmpty)
             }
         } content: {
-            NavigationLink(value: Route.yearReview) { YearBanner(year: entries.first.map { Calendar.current.component(.year, from: $0.at) }) }.buttonStyle(.plain).padding(.vertical, 6)
             if songs.isEmpty {
                 Text("Songs you listen to on this iPhone show up here.")
                     .font(.system(size: 15)).foregroundStyle(Color.subtle).multilineTextAlignment(.center)
@@ -84,33 +83,6 @@ struct HistoryView: View {
     }
 }
 
-/// The way into the year in review, at the top of "Recently played".
-private struct YearBanner: View {
-    /// The year of the newest listen: in January that is still last year, until something is heard
-    var year: Int?
-
-    var body: some View {
-        let year = year ?? Calendar.current.component(.year, from: Date())
-        HStack(spacing: 14) {
-            Image(systemName: "sparkles").font(.system(size: 24, weight: .semibold))
-                .frame(width: 48, height: 48)
-                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your \(String(year)) in music").font(.system(size: 17, weight: .bold))
-                Text("Top songs, artists and minutes").font(.system(size: 13)).opacity(0.85)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).opacity(0.7)
-        }
-        .foregroundStyle(.white)
-        .padding(14)
-        .background(LinearGradient(colors: [Color.accent, Color.accent.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(Rectangle())
-    }
-}
-
-/// A look back at one year: minutes, top songs, artists, albums and genres, worked out on this iPhone.
 struct YearReviewView: View {
     @Environment(AppModel.self) private var app
     @State private var year = Calendar.current.component(.year, from: Date())
@@ -172,7 +144,10 @@ struct YearReviewView: View {
         let counted = YearReview.years(in: listens)
         years = Set(counted + [Calendar.current.component(.year, from: Date())]).sorted(by: >)
         // First the newest year with listens (last year in early January), and never a year this account doesn't have
-        if computed == nil || !years.contains(year), let newest = counted.first ?? years.first { year = newest }
+        if computed == nil || !years.contains(year), let newest = counted.first ?? years.first {
+            // In the tile's months the same year as the tile (last year in January), else the newest one
+            year = YearStoryTile.season.flatMap { counted.contains($0) ? $0 : nil } ?? newest
+        }
         computed = YearReview(year: year, listens: listens)
     }
 

@@ -7671,12 +7671,12 @@
         }
       }
     },
-    "In December and January, Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. Tap the X to hide the tile." : {
+    "Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. December and January by default, other months in Settings. Your year is always in the profile menu." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Dezember und Januar zeigt dir die Startseite dein Musikjahr als Story: Minuten, Top-Songs, Künstler, Genres und mehr, Karte für Karte, mit deinen eigenen Songs dazu. Teile eine Karte oder speichere deine Top-Songs als Playlist. Mit dem X blendest du die Kachel aus."
+            "value" : "Die Startseite zeigt dein Musikjahr als Story: Minuten, Top-Songs, Künstler, Genres und mehr, Karte für Karte, mit deinen eigenen Songs dazu. Teile eine Karte oder speichere deine Top-Songs als Playlist. Standardmäßig im Dezember und Januar, andere Monate in den Einstellungen. Dein Jahr findest du jederzeit im Profilmenü."
           }
         }
       }
@@ -7697,6 +7697,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Songs, die du als Nächstes hinzufügst, kommen in der Reihenfolge, in der du sie hinzugefügt hast, in einem eigenen Abschnitt der Warteschlange und vor dem Rest von Album oder Playlist."
+          }
+        }
+      }
+    },
+    "Hidden. Your year in music stays in your profile menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendet. Dein Musikjahr findest du weiter im Profilmenü."
+          }
+        }
+      }
+    },
+    "Show on Home" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der Startseite zeigen"
+          }
+        }
+      }
+    },
+    "From" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von"
+          }
+        }
+      }
+    },
+    "Until" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis"
+          }
+        }
+      }
+    },
+    "Year in music" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musikjahr"
+          }
+        }
+      }
+    },
+    "Home shows your year as a story in these months. From January to June that is the year before. Your year in music is always in your profile menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesen Monaten zeigt die Startseite dein Jahr als Story. Von Januar bis Juni ist es das Jahr davor. Dein Musikjahr findest du jederzeit im Profilmenü."
+          }
+        }
+      }
+    },
+    "Audiobooks at a press" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hörbücher auf Knopfdruck"
+          }
+        }
+      }
+    },
+    "Hold a book in your library to play it, mark it as finished or add it to your favorites." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte ein Buch in deiner Bibliothek gedrückt, um es abzuspielen, als beendet zu markieren oder zu deinen Favoriten hinzuzufügen."
+          }
+        }
+      }
+    },
+    "Downloads that keep up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads bleiben aktuell"
+          }
+        }
+      }
+    },
+    "Downloaded playlists and favorites follow your server: new songs download on their own, removed ones go again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heruntergeladene Playlists und Lieblingssongs folgen deinem Server: Neue Songs laden von selbst, entfernte verschwinden wieder."
           }
         }
       }

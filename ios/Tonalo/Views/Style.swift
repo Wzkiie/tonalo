@@ -177,6 +177,7 @@ extension AppModel {
         guard let client, (try? await client.setStar(songId: song.id, on: on)) != nil else { return false }
         favoriteChanges[song.id] = on
         favoritesChanged()
+        downloads.favoriteChanged(song, on: on)
         player.setStarred(song, on)
         return true
     }

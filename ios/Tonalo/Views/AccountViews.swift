@@ -651,6 +651,7 @@ struct SettingsView: View {
             }
             Section("General") {
                 NavigationLink("Appearance") { AppearanceView().canvasBackground() }
+                if hasMusic { NavigationLink("Year in music") { StorySeasonSettings().canvasBackground() } }
             }
             Section {
                 ForEach(app.accounts.filter { $0.id != app.currentId }) { acc in

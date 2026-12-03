@@ -220,9 +220,17 @@ struct RootView: View {
             paths = [NavigationPath(), NavigationPath(), NavigationPath()]
             Task { await app.player.checkServerQueue() }
         }
+        // At launch and after switching accounts, a little after the first page has loaded
+        .task(id: app.currentId) {
+            try? await Task.sleep(for: .seconds(3))
+            await app.downloads.keepUp(force: true)
+        }
         // Continue where another device left off – and leave the queue on the server when going away
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { app.checkRoute(); app.tv.start(); Task { await app.player.checkServerQueue(); await app.player.flushScrobbles() } }
+            if phase == .active {
+                app.checkRoute(); app.tv.start()
+                Task { await app.player.checkServerQueue(); await app.player.flushScrobbles(); await app.downloads.keepUp() }
+            }
             if phase == .background { app.player.syncBeforeLeaving(); app.tv.stop(); app.downloads.saveNow(wait: true) }
         }
     }
@@ -394,6 +402,7 @@ struct ProfileMenu: View {
                 row(label: Text("Devices")) { Image(systemName: "tv").font(.system(size: 19)) } action: { ui.open(.devices) }
                 row(label: Text("Jukebox")) { Image(systemName: "person.2.wave.2").font(.system(size: 20)) } action: { ui.open(.jukebox) }
                 row(label: Text("DJ")) { DJMark().frame(width: 24, height: 24) } action: { ui.open(.dj) }
+                row(label: Text("Your year in music")) { Image(systemName: "chart.bar.fill").font(.system(size: 19)) } action: { ui.open(.yearReview) }
                 }
                 row(label: Text("Settings")) { Image(systemName: "gearshape").font(.system(size: 22)) } action: { ui.open(.settings) }
                 Spacer()

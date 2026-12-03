@@ -394,7 +394,7 @@ final class AudiobookLibrary {
         var entry = ABSProgress(libraryItemId: item, episodeId: episode)
         entry.currentTime = currentTime
         entry.progress = duration > 0 ? min(1, currentTime / duration) : 0
-        entry.isFinished = currentTime >= duration - 5
+        entry.isFinished = duration > 0 && currentTime >= duration - 5
         entry.lastUpdate = Date().timeIntervalSince1970 * 1000
         entry.duration = duration
         progress[entry.key] = entry
@@ -846,6 +846,10 @@ final class AudiobookLibrary {
         struct Body: Encodable { let isFinished: Bool }
         let path = "/api/me/progress/\(item.id)" + (episode.map { "/\($0.id)" } ?? "")
         _ = try await send(path, method: "PATCH", body: Body(isFinished: finished))
+        // A position heard offline and not sent yet would otherwise undo the mark right after
+        let key = ABSProgress.key(item.id, episode?.id)
+        unsent.removeAll { $0.key == key }
+        saveState()
         await load(force: true)
     }
 

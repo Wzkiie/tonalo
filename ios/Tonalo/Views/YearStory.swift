@@ -199,7 +199,14 @@ final class StoryModel {
 @MainActor @Observable
 final class StoryMusic {
     private(set) var song: Song?
-    var muted = false { didSet { player.isMuted = muted } }
+    var muted = false {
+        didSet {
+            player.isMuted = muted
+            if !muted, let song = pending { pending = nil; play(song) }
+        }
+    }
+    /// The song for the card while muted: nothing streams until the sound is on.
+    @ObservationIgnored private var pending: Song?
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -221,6 +228,7 @@ final class StoryMusic {
     /// Fades over to another song, from a part a little into it. A song already playing goes on.
     func play(_ song: Song?) {
         guard let song, song.id != self.song?.id, let app, let client = app.client else { return }
+        if muted { pending = song; return }
         self.song = song
         task?.cancel()
         task = Task { [weak self] in
@@ -237,7 +245,7 @@ final class StoryMusic {
                 let quality = app.streamingQuality.resolved(for: song)
                 // A converted stream can't be seeked: the server starts it at that point instead
                 let offset = quality.format != nil ? Int(at) : 0
-                guard let url = client.streamURL(song, quality: quality, offset: offset) else { return }
+                guard let url = client.streamURL(song, quality: quality, offset: offset) else { self.song = nil; return }
                 if offset > 0 { seek = 0 }
                 asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": client.headers])
             }
@@ -1205,6 +1213,18 @@ struct YearStoryView: View {
         .onChange(of: "\(index)-\(inner)") { playForCard() }
         .onAppear(perform: start)
         .onDisappear(perform: finish)
+        .accessibilityAction(.escape) { dismiss() }
+        // Something else started the music (lock screen, headphones, Watch): it wins, the story goes quiet
+        .onChange(of: app.player.isPlaying) { _, playing in
+            guard playing, app.player.tvName == nil else { return }
+            model.music.stop()
+            resumeMusic = false
+        }
+        .onChange(of: app.bookPlayer.isPlaying) { _, playing in
+            guard playing else { return }
+            model.music.stop()
+            resumeBook = false
+        }
         .sheet(item: $shared) { ActivitySheet(items: [$0.image]).ignoresSafeArea() }
     }
 
@@ -1312,7 +1332,8 @@ struct YearStoryView: View {
     /// The timed cards move on by themselves. Paused while the share sheet is open.
     private func tick() async {
         progress = 0
-        guard shared == nil, let seconds = page.duration(r, inner: inner) else { return }
+        // With VoiceOver the cards wait for a swipe: reading one takes longer than its time
+        guard shared == nil, !UIAccessibility.isVoiceOverRunning, let seconds = page.duration(r, inner: inner) else { return }
         let begin = Date()
         while !Task.isCancelled {
             let p = Date().timeIntervalSince(begin) / seconds
@@ -1441,11 +1462,7 @@ struct YearStoryTile: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demoYear") { return year }
         #endif
-        switch cal.component(.month, from: now) {
-        case 12: return year
-        case 1: return year - 1
-        default: return nil
-        }
+        return StorySeason.year(for: cal.component(.month, from: now), year: year)
     }
 
     /// The year to offer on the home page, if it's the season and there's enough of it: not for a handful of songs.
@@ -1474,7 +1491,7 @@ struct YearStoryTile: View {
             .frame(height: 88)
             .background {
                 ZStack {
-                    StoryBackground(kind: .blobs, palette: .violet)
+                    StoryBackground(kind: .blobs, palette: .violet, animate: false)
                     Color.black.opacity(0.3)
                 }
             }
@@ -1499,7 +1516,7 @@ struct YearStoryTile: View {
 
     private func hide() {
         Self.hide(review.year)
-        app.notify(String(localized: "Hidden. Your year stays in Recently played."))
+        app.notify(String(localized: "Hidden. Your year in music stays in your profile menu."))
         withAnimation { onHide() }
     }
 }
@@ -1531,3 +1548,49 @@ enum DemoYear {
     }
 }
 #endif
+
+/// When Home offers the year as a story: December and January unless set otherwise in Settings.
+enum StorySeason {
+    static let onKey = "storySeasonOn", fromKey = "storySeasonFrom", toKey = "storySeasonTo"
+
+    static var isOn: Bool { UserDefaults.standard.object(forKey: onKey) as? Bool ?? true }
+    static var from: Int { UserDefaults.standard.object(forKey: fromKey) as? Int ?? 12 }
+    static var to: Int { UserDefaults.standard.object(forKey: toKey) as? Int ?? 1 }
+
+    /// The year to show in `month`, or nil outside the window. In the first half of a year that is the year
+    /// before (it is complete), later on the year so far.
+    static func year(for month: Int, year: Int) -> Int? {
+        guard isOn else { return nil }
+        let from = from, to = to
+        let inside = from <= to ? (from...to).contains(month) : (month >= from || month <= to)
+        guard inside else { return nil }
+        return month <= 6 ? year - 1 : year
+    }
+}
+
+/// Settings > Year in music: whether and when Home shows the story tile.
+struct StorySeasonSettings: View {
+    @AppStorage(StorySeason.onKey) private var on = true
+    @AppStorage(StorySeason.fromKey) private var from = 12
+    @AppStorage(StorySeason.toKey) private var to = 1
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Show on Home", isOn: $on)
+                if on {
+                    Picker("From", selection: $from) { months }
+                    Picker("Until", selection: $to) { months }
+                }
+            } footer: {
+                Text("Home shows your year as a story in these months. From January to June that is the year before. Your year in music is always in your profile menu.")
+            }
+        }
+        .navigationTitle("Year in music")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var months: some View {
+        ForEach(1...12, id: \.self) { Text(Calendar.current.standaloneMonthSymbols[$0 - 1]).tag($0) }
+    }
+}

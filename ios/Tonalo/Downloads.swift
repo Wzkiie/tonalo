@@ -16,6 +16,9 @@ struct DownloadIndex: Codable {
     var playlists: [String: Playlist] = [:]
     /// Songs downloaded on their own (from a song's menu or the favorites), so removing an album keeps them.
     var loose: Set<String> = []
+    /// Set when the favorites were downloaded as a whole: the favorite songs as of the last check, so new hearts
+    /// download on their own and removed ones go again. nil: only single songs were downloaded.
+    var favorites: Set<String>?
 
     init() {}
 
@@ -27,6 +30,7 @@ struct DownloadIndex: Codable {
         albums = (try? c.decodeIfPresent([String: Album].self, forKey: .albums)) ?? [:]
         playlists = (try? c.decodeIfPresent([String: Playlist].self, forKey: .playlists)) ?? [:]
         loose = (try? c.decodeIfPresent(Set<String>.self, forKey: .loose)) ?? []
+        favorites = try? c.decodeIfPresent(Set<String>.self, forKey: .favorites)
     }
 }
 
@@ -305,10 +309,95 @@ final class DownloadStore {
         start(album.song ?? [])
     }
 
+    /// Also how a downloaded playlist keeps up with the server: new songs download, removed ones go
+    /// (unless another download still needs them).
     func downloadPlaylist(_ playlist: Playlist) {
-        index.playlists[playlist.id] = playlist
+        // Only the header (songs not loaded yet) says nothing about what was removed
+        if let entry = playlist.entry {
+            let before = Set((index.playlists[playlist.id]?.entry ?? []).map(\.id))
+            index.playlists[playlist.id] = playlist
+            let gone = before.subtracting(entry.map(\.id))
+            if !gone.isEmpty {
+                let needed = neededSongs()
+                remove(gone.filter { !needed.contains($0) })
+            }
+        } else if index.playlists[playlist.id] == nil {
+            index.playlists[playlist.id] = playlist
+        }
         saveCover(playlist.coverArt ?? playlist.id, client: app?.client, account: accountKey)
-        start(playlist.entry ?? [])
+        start(playlist.entry ?? index.playlists[playlist.id]?.entry ?? [])
+    }
+
+    // MARK: Keeping up with the server
+
+    var followsFavorites: Bool { index.favorites != nil }
+
+    /// The favorites as a whole: from now on new hearts download on their own and removed ones go.
+    /// Kept apart from single downloads, so a song downloaded on its own stays when its heart goes.
+    func downloadFavorites(_ songs: [Song]) {
+        index.favorites = Set(songs.map(\.id))
+        start(songs)
+    }
+
+    func removeFavorites(_ songs: [Song]) {
+        let ids = (index.favorites ?? []).union(songs.map(\.id))
+        index.favorites = nil
+        index.loose.subtract(songs.map(\.id)) // favorites downloaded by an older version were single downloads
+        let needed = neededSongs()
+        remove(ids.filter { !needed.contains($0) })
+    }
+
+    /// A heart set or taken away in the app, while the favorites are downloaded.
+    func favoriteChanged(_ song: Song, on: Bool) {
+        guard index.favorites != nil else { return }
+        if on { index.favorites?.insert(song.id); start([song]) }
+        else { dropFavorites([song.id]) }
+    }
+
+    private func dropFavorites(_ ids: Set<String>) {
+        index.favorites?.subtract(ids)
+        let needed = neededSongs()
+        let unneeded = ids.filter { !needed.contains($0) }
+        if unneeded.isEmpty { save() } else { remove(Array(unneeded)) }
+    }
+
+    @ObservationIgnored private var lastCheck: Date?
+    @ObservationIgnored private var keepingUp = false
+
+    /// Downloaded playlists and favorites pick up what changed on the server, e.g. songs added on another device.
+    /// When the app comes to the front, at most every ten minutes. Only fresh answers count: a saved one from
+    /// before (no connection) would remove songs that were added since.
+    func keepUp(force: Bool = false) async {
+        guard let client = app?.client, !keepingUp, !index.playlists.isEmpty || index.favorites != nil || !index.loose.isEmpty else { return }
+        if !force, let last = lastCheck, Date().timeIntervalSince(last) < 600 { return }
+        keepingUp = true
+        defer { keepingUp = false }
+        lastCheck = Date()
+        let account = accountKey
+        for id in Array(index.playlists.keys) {
+            guard let list = try? await client.refresh("getPlaylist", ["id": id]).playlist,
+                  accountKey == account, index.playlists[id] != nil else { continue }
+            downloadPlaylist(list)
+        }
+        migrateFavorites: if index.favorites == nil, let key = account, !UserDefaults.standard.bool(forKey: "favoritesFollow." + key) {
+            // Favorites downloaded as a whole by an older version: all of them on the iPhone, one time only
+            guard let songs = try? await client.refresh("getStarred2").starred2?.song, accountKey == account else { break migrateFavorites }
+            UserDefaults.standard.set(true, forKey: "favoritesFollow." + key)
+            if songs.count >= 5, songs.allSatisfy({ index.loose.contains($0.id) && isDownloaded($0.id) }) {
+                index.favorites = Set(songs.map(\.id))
+                index.loose.subtract(songs.map(\.id))
+                save()
+            }
+        }
+        guard let before = index.favorites,
+              let songs = try? await client.refresh("getStarred2").starred2?.song, accountKey == account,
+              let after = index.favorites else { return }
+        // Hearts set or taken away in the app while the answer was on its way win over it
+        let now = Set(songs.map(\.id)).union(after.subtracting(before)).subtracting(before.subtracting(after))
+        index.favorites = now
+        let gone = after.subtracting(now)
+        if !gone.isEmpty { dropFavorites(gone) }
+        start(songs.filter { now.contains($0.id) })
     }
 
     /// Cover art is stored next to the songs so downloaded music looks right offline.
@@ -483,7 +572,7 @@ final class DownloadStore {
 
     /// What still has to stay: single downloads and the songs of downloaded albums and playlists.
     private func neededSongs(exceptAlbum: String? = nil, exceptPlaylist: String? = nil) -> Set<String> {
-        var needed = index.loose
+        var needed = index.loose.union(index.favorites ?? [])
         for (id, album) in index.albums where id != exceptAlbum { needed.formUnion((album.song ?? []).map(\.id)) }
         for (id, list) in index.playlists where id != exceptPlaylist { needed.formUnion((list.entry ?? []).map(\.id)) }
         return needed
