@@ -22,7 +22,7 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
-        AppRelease(version: "1.6.0", items: [
+        AppRelease(version: "1.6.1", items: [
             .init(icon: "sparkles", color: .purple, title: "Your year as a story",
                   text: "Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. December and January by default, other months in Settings. Your year is always in the profile menu."),
             .init(icon: "text.append", color: .green, title: "Added songs keep their order",
