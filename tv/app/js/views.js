@@ -826,7 +826,7 @@ var Views = (function () {
       var section = function (from, songs, title) {
         if (!songs.length) return;
         holder.appendChild(h('h2.section-title', { text: title }));
-        if (moving >= 0 && !upLists.length) holder.appendChild(h('div.move-hint', { text: T('▲ ▼ verschieben · OK ablegen') }));
+        if (moving >= from && moving < from + songs.length) holder.appendChild(h('div.move-hint', { text: T('▲ ▼ verschieben · OK ablegen') }));
         var list = UI.trackList(songs, { showCover: true, showAlbum: true, header: false,
           onPlay: function (i) { Player.jump(from + i); },
           menuExtra: function (i) {

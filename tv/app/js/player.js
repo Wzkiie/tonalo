@@ -515,6 +515,9 @@ var Player = (function () {
     if (rm) return rNo();
     if (from === to || from <= index || to <= index || from >= queue.length || to >= queue.length) return;
     queue.splice(to, 0, queue.splice(from, 1)[0]);
+    // Moved out of or into the songs added with "play next": that part grows or shrinks with it
+    if (from < addedEnd && to >= addedEnd) addedEnd--;
+    else if (from >= addedEnd && to < addedEnd && addedEnd > index + 1) addedEnd++;
     emit('queue', queue); persist();
   }
 
@@ -558,7 +561,7 @@ var Player = (function () {
     }
     if (auto && repeat === 'one') { load(0, true); return; }
     if (index < queue.length - 1) index++;
-    else if (repeat === 'all' || !auto) index = 0;
+    else if (repeat === 'all' || !auto) { index = 0; addedEnd = 0; } // wrapped around: the added songs were all heard
     else { audio.pause(); emit('state'); autoplay(); return; }
     load(0, true);
     emit('queue', queue);
@@ -584,6 +587,7 @@ var Player = (function () {
     if (station) { switchStation(-1); return; }
     if (!queue.length) return;
     if (position() > 3) { seek(0); return; }
+    if (index === 0) addedEnd = 0;
     index = index > 0 ? index - 1 : (repeat === 'all' ? queue.length - 1 : 0);
     load(0, true);
     emit('queue', queue);
@@ -876,7 +880,7 @@ var Player = (function () {
   }
 
   function take(offer, autoplay) {
-    endSmart(); queue = offer.songs.slice(); original = null; shuffleOn = false; index = offer.index; context = null;
+    endSmart(); addedEnd = 0; queue = offer.songs.slice(); original = null; shuffleOn = false; index = offer.index; context = null;
     errorStreak = 0;
     if (autoplay) {
       load(offer.pos, true);

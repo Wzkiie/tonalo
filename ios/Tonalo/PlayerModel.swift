@@ -445,6 +445,7 @@ final class PlayerModel {
             if auto, app?.autoplay == true { autoplay() } else { player.pause() }
             return
         }
+        if i < index { addedEnd = 0 } // wrapped around with repeat: the added songs were all heard
         index = i
         load(autoplay: true)
     }
@@ -488,6 +489,7 @@ final class PlayerModel {
         if station != nil { switchStation(by: -1); return }
         guard !queue.isEmpty else { return }
         if position > 3 { seek(to: 0); return }
+        if index == 0 { addedEnd = 0 }
         index = index > 0 ? index - 1 : (repeatMode == .all ? queue.count - 1 : 0)
         load(autoplay: true)
     }
@@ -910,6 +912,7 @@ final class PlayerModel {
     private func startCrossfade() {
         guard let i = nextIndex(auto: true) else { return }
         if let cur = current { radio.listened(cur) }
+        if i < index { addedEnd = 0 }
         index = i
         errorStreak = 0
         load(autoplay: true, fadeIn: Double(app?.crossfade ?? 0))
