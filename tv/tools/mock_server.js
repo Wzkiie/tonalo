@@ -39,9 +39,10 @@ ARTISTS.forEach((name, a) => {
       created: new Date(2026, 0, 1 + a * 3 + b).toISOString() };
     const nTr = 8 + Math.floor(rnd() * 5);
     for (let t = 1; t <= nTr; t++) {
-      const dur = 150 + Math.floor(rnd() * 120);
-      songs.push({ id: `s${a}_${b}_${t}`, title: pick(ADJ) + ' ' + pick(NOUN), album: al.name, albumId: id, artist: name,
-        artistId: ar.id, track: t, duration: dur, coverArt: id, suffix: 'flac', bitRate: 900 + Math.floor(rnd() * 300), year, genre });
+      // MOCK_DUR=<s>: every song this long (with MOCK_WAV_SEC the same), for tests that wait for a song to count
+      const dur = +process.env.MOCK_DUR || 150 + Math.floor(rnd() * 120);
+      songs.push({ id: `s${a}_${b}_${t}`, title: pick(ADJ) + ' ' + pick(NOUN) + (process.env.MOCK_LONG && t % 2 ? ' (Extended Live Version, Remastered 2024)' : ''), album: al.name, albumId: id, artist: name,
+        artistId: ar.id, track: t, duration: dur, coverArt: id, suffix: process.env.MOCK_SUFFIX || 'flac', bitRate: 900 + Math.floor(rnd() * 300), year, genre });
       songs[songs.length - 1].playCount = hash(songs[songs.length - 1].id) % 40;
       al.songCount++; al.duration += dur;
     }
@@ -87,10 +88,13 @@ function wav(sec) {
   b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40);
   // MOCK_SILENT=1 for automated tests: real audio data, but nothing to hear
   const amp = process.env.MOCK_SILENT ? 0 : 12;
-  for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(amp * Math.sin(i / sr * 2 * Math.PI * 440));
+  // MOCK_QUIET_HEAD=<s>: the first <s> seconds are silent, so a song that starts over can be heard (and measured)
+  const quiet = sr * (+process.env.MOCK_QUIET_HEAD || 0);
+  for (let i = 0; i < n; i++) b[44 + i] = 128 + (i < quiet ? 0 : Math.round(amp * Math.sin(i / sr * 2 * Math.PI * 440)));
   return b;
 }
-const WAV = wav(180);
+const WAV = wav(+process.env.MOCK_WAV_SEC || 180);
+const cutDone = new Set(), truncSeen = new Map();
 const FILE_BYTES = (+process.env.MOCK_FILE_MB || 0) * 1048576, FILE_PIECE = Buffer.alloc(65536);
 
 // MOCK_VERSION pretends to be another server version – a second instance with a different one stands in for a foreign server
@@ -184,8 +188,39 @@ function handle(req, res, u) {
       return; // no answer
     }
     if (m === 'stream' || m === 'download') {
-      // Byte ranges like a real server – AVPlayer on iOS refuses streams without them
-      const r = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      // MOCK_TRUNC=<s>: for the first 5 s a song is asked for, the server hands out a complete but shorter file
+      // (<s> seconds), like a stream that ended early – the player should continue at that spot, not from the start
+      if (process.env.MOCK_TRUNC) {
+        const first = truncSeen.get(q.id) || Date.now(); truncSeen.set(q.id, first);
+        if (Date.now() - first < 5000) {
+          const short = wav(+process.env.MOCK_TRUNC), rr = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+          if (process.env.MOCK_LOG) console.log('TRUNC stream', q.id, req.headers.range || '');
+          if (!rr) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': short.length, 'Accept-Ranges': 'bytes' }); return res.end(short); }
+          const st = +rr[1] || 0, en = rr[2] ? Math.min(+rr[2], short.length - 1) : short.length - 1;
+          res.writeHead(206, { 'Content-Type': 'audio/wav', 'Content-Length': en - st + 1, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${st}-${en}/${short.length}` });
+          return res.end(short.subarray(st, en + 1));
+        }
+        if (process.env.MOCK_LOG) console.log('FULL stream', q.id, req.headers.range || '');
+      }
+      // MOCK_CUT=<s>: the first answer for each song breaks off after <s> seconds of audio, like a dropped connection
+      if (process.env.MOCK_CUT && !cutDone.has(q.id)) {
+        cutDone.add(q.id);
+        const upto = Math.min(WAV.length, 44 + 8000 * +process.env.MOCK_CUT);
+        if (process.env.MOCK_LOG) console.log('CUT stream', q.id, 'after', upto, 'bytes', req.headers.range || '');
+        res.writeHead(200, process.env.MOCK_NORANGE ? { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'none' } : { 'Content-Type': 'audio/wav', 'Content-Length': WAV.length, 'Accept-Ranges': 'bytes' });
+        res.write(WAV.subarray(0, upto));
+        return setTimeout(() => res.destroy(), 300);
+      }
+      // Byte ranges like a real server – AVPlayer on iOS refuses streams without them.
+      // MOCK_NORANGE=1: ranges are ignored and the whole song comes again from the start (a server converting on the fly)
+      if (process.env.MOCK_LOG && req.headers.range) console.log('RANGE', q.id, req.headers.range);
+      const r = process.env.MOCK_NORANGE ? null : /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      if (!r && process.env.MOCK_NORANGE) {
+        // like Navidrome converting on the fly: no ranges, no length, the song from its start (or from timeOffset)
+        const part = q.timeOffset ? wav(Math.max(1, 180 - Math.floor(+q.timeOffset))) : WAV;
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'none' });
+        return res.end(part);
+      }
       if (!r) {
         // timeOffset=<s> (converted streams start at that second, like a real server): the demo tone just gets shorter
         if (q.timeOffset && !process.env.MOCK_FILE_MB && !process.env.MOCK_TRANSCODE_MS) {

@@ -100,7 +100,7 @@ struct SongRow: View {
             }
             Spacer(minLength: 8)
             // Says "this one plays right now" – in a playlist, an album and in the search alike
-            if isCurrent { PlayingBars(active: app.player.isPlaying).frame(width: 14, height: 12) }
+            if isCurrent { PlayingBars(active: app.player.isPlaying).frame(width: 13, height: 10) }
             SongMenu(song: song) {
                 Image(systemName: "ellipsis").font(.system(size: 16)).frame(width: 32, height: 40).contentShape(Rectangle())
             }
@@ -125,10 +125,8 @@ private struct SwipeActions: ViewModifier {
     let on: Bool
 
     func body(content: Content) -> some View {
-        content.modifier(SwipeRow(on: on, rightIcon: "text.insert", leftIcon: "text.badge.plus", right: {
-            let playing = app.player.current != nil
-            app.player.playNext([song])
-            if playing { app.notify(String(localized: "Plays next")) }
+        content.modifier(SwipeRow(on: on, rightIcon: Theme.shared.swipeAppends ? "text.append" : "text.insert", leftIcon: "text.badge.plus", right: {
+            app.player.swipeAdd([song], app: app)
         }, left: { ui.addToPlaylist([song]) }))
     }
 }
@@ -281,8 +279,13 @@ struct SongMenuItems: View {
 }
 
 /// Shuffle icon plus the round play button, right-aligned like on album pages.
+/// While the queue comes from this page and is shuffled, the icon is in the accent color (with a sparkle for Smart Shuffle).
 struct PlayButtons: View {
+    @Environment(AppModel.self) private var app
     var playing = false
+    /// What this page plays from, to tell whether the queue that runs came from here.
+    var from: PlayerModel.Context.Kind? = nil
+    var id: String? = nil
     let play: () -> Void
     let shuffle: () -> Void
     /// Offered next to plain shuffle when there is one: a choice instead of a single button.
@@ -294,14 +297,26 @@ struct PlayButtons: View {
                 Menu {
                     Button(action: shuffle) { Label("Shuffle", systemImage: "shuffle") }
                     Button(action: smartShuffle) { Label("Smart Shuffle", systemImage: "sparkles") }
-                } label: { Image(systemName: "shuffle").font(.system(size: 22)).foregroundStyle(Color.subtle) }
-                    .accessibilityLabel("Shuffle")
+                } label: { icon }
+                    .accessibilityLabel(smart && shuffled ? Text("Smart Shuffle") : Text("Shuffle"))
             } else {
-                Button(action: shuffle) { Image(systemName: "shuffle").font(.system(size: 22)).foregroundStyle(Color.subtle) }
+                Button(action: shuffle) { icon }
                     .accessibilityLabel("Shuffle")
             }
             PlayCircle(playing: playing, action: play)
         }
+    }
+
+    private var shuffled: Bool { from.map { app.player.shuffle && app.player.isFrom($0, id: id) } ?? false }
+    private var smart: Bool { app.player.smart }
+
+    private var icon: some View {
+        Image(systemName: "shuffle").font(.system(size: 22))
+            .overlay(alignment: .topTrailing) {
+                if shuffled && smart { Image(systemName: "sparkles").font(.system(size: 10, weight: .bold)).offset(x: 7, y: -6) }
+            }
+            .foregroundStyle(shuffled ? Color.accent : Color.subtle)
+            .accessibilityValue(shuffled ? Text("On") : Text("Off"))
     }
 }
 
@@ -386,21 +401,78 @@ struct PullSpinner: View {
 struct PlayingBars: View {
     var active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let phase: [Double] = [0, 1.7, 3.1, 0.9], speed: [Double] = [5.2, 6.4, 4.6, 5.8]
+    private let phase: [Double] = [0, 1.7, 3.1], speed: [Double] = [5.2, 6.4, 4.6]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active || reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2.5) {
-                ForEach(0..<4, id: \.self) { i in
-                    let level = active && !reduceMotion ? 0.55 + 0.45 * sin(t * speed[i] + phase[i]) : [0.45, 0.8, 0.6, 0.35][i]
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    let level = active && !reduceMotion ? 0.55 + 0.45 * sin(t * speed[i] + phase[i]) : [0.5, 0.85, 0.6][i]
                     Capsule().fill(Color.accent)
-                        .frame(width: 3.5)
+                        .frame(width: 3)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .scaleEffect(y: max(0.18, level), anchor: .bottom)
                 }
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// One line of text that, when too long for its place, glides to its end and back (with a rest at each end),
+/// like a car radio. Fits: stays still. With Reduce Motion it is cut off with "…" as before.
+struct MarqueeText: View {
+    let text: String
+    var font: Font
+    var color: Color = .white
+    /// Off while nothing plays: the text stands still and nothing is redrawn
+    var running = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var start = Date()
+
+    private let rest = 2.0, speed = 30.0 // seconds at each end, points per second
+
+    var body: some View {
+        let overflow = textWidth - boxWidth
+        let moves = overflow > 1 && !reduceMotion
+        Text(text).font(font).foregroundStyle(color).lineLimit(1)
+            .opacity(moves ? 0 : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .background(alignment: .leading) {
+                Text(text).font(font).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            }
+            .overlay(alignment: .leading) {
+                if moves {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { context in
+                        Text(text).font(font).foregroundStyle(color).fixedSize()
+                            .offset(x: running ? -shift(at: context.date, overflow: overflow) : 0)
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .clipped()
+            // The visible copy moves and is hidden from VoiceOver, the one underneath is see-through: read the text once
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
+            .onChange(of: text) { start = Date() }
+            .onChange(of: running) { start = Date() } // back at the start, resting, when it plays again
+    }
+
+    /// Rest, glide to the end, rest, glide back – over and over.
+    private func shift(at date: Date, overflow: CGFloat) -> CGFloat {
+        let glide = Double(overflow) / speed
+        let cycle = 2 * (rest + glide)
+        let t = date.timeIntervalSince(start).truncatingRemainder(dividingBy: cycle)
+        let x: Double
+        if t < rest { x = 0 }
+        else if t < rest + glide { x = (t - rest) * speed }
+        else if t < 2 * rest + glide { x = Double(overflow) }
+        else { x = Double(overflow) - (t - 2 * rest - glide) * speed }
+        return CGFloat(max(0, min(Double(overflow), x)))
     }
 }

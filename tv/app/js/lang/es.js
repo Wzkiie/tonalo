@@ -12,6 +12,7 @@ I18N.add('es', {
   'Alle Songs zufällig': 'Todas en aleatorio',
   'Alle anzeigen': 'Mostrar todo',
   'Als Nächstes': 'A continuación',
+  'In der Warteschlange': 'En la cola',
   'Als Nächstes abspielen': 'Reproducir a continuación',
   'Als Nächstes · {n} Songs, {dur}': 'A continuación · {n} canciones, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'A continuación · {n} canción, {dur}',

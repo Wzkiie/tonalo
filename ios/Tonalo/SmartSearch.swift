@@ -133,8 +133,8 @@ struct RecentItem: Codable, Identifiable {
 }
 
 enum RecentStore {
-    /// Only the last few, so the list stays something to glance at.
-    static let limit = 5
+    /// Enough to find last week's searches again; each one is a small row.
+    static let limit = 20
 
     /// One broken entry (say, after a change to `Song`) must not take the others with it.
     private struct Lossy: Decodable {

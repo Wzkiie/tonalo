@@ -8,6 +8,11 @@ struct HomeView: View {
     var reselected = 0
     @State private var filter = Filter.all
     @State private var sections: [HomeSection] = []
+    /// The year's story, offered in December and January.
+    @State private var storyReview: YearReview?
+    @AppStorage(StorySeason.onKey) private var storySeasonOn = true
+    @AppStorage(StorySeason.fromKey) private var storySeasonFrom = 12
+    @AppStorage(StorySeason.toKey) private var storySeasonTo = 1
     @State private var playlists: [Playlist] = []
     @State private var stations: [Station] = []
     @State private var genres: [Genre] = []
@@ -42,6 +47,10 @@ struct HomeView: View {
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.current?.serverURL ?? "")\(Theme.shared.hiddenHomeRows.sorted())\(app.isOnline)\(app.playlistsVersion)") { await load() }
         .refreshable { await pulled { await Task { await load() }.value; await app.books.load(force: true) } }
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.books.connected)") { await app.books.load() }
+        .task(id: "\(app.currentId?.uuidString ?? "")-\(YearStoryTile.season ?? 0)-\(storySeasonOn)\(storySeasonFrom)\(storySeasonTo)") {
+            storyReview = await YearStoryTile.load(app)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ListenLog.changed)) { _ in Task { storyReview = await YearStoryTile.load(app) } }
         .onChange(of: app.books.connected) { _, on in if !on && filter == .books { filter = .all } }
         .onChange(of: reselected) {
             // Like the tab bar of any iPhone app: the open tab tapped again goes to the top
@@ -77,6 +86,7 @@ struct HomeView: View {
 
     @ViewBuilder private var allContent: some View {
         quickGrid
+        if let storyReview { YearStoryTile(review: storyReview) { self.storyReview = nil } }
         if !app.books.continueListening.isEmpty {
             BookShelf(title: String(localized: "Continue listening"), items: app.books.continueListening)
         }
@@ -282,7 +292,7 @@ struct QuickTile: View {
             .overlay(alignment: .leading) { if current { Rectangle().fill(Color.accent).frame(width: 3) } }
             // The small level meter sits in the corner of the tile, out of the way of cover and title
             .overlay(alignment: .topTrailing) {
-                if current { PlayingBars(active: app.player.isPlaying).frame(width: 13, height: 11).padding(.top, 8).padding(.trailing, 9) }
+                if current { PlayingBars(active: app.player.isPlaying).frame(width: 13, height: 9).padding(.top, 8).padding(.trailing, 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 4))
         }
@@ -821,9 +831,7 @@ struct SearchView: View {
             }
             guard !songs.isEmpty else { return }
             if next {
-                let playing = app.player.current != nil
-                app.player.playNext(songs)
-                if playing { app.notify(String(localized: "Plays next")) }
+                app.player.swipeAdd(songs, app: app)
             } else {
                 ui.addToPlaylist(songs)
             }
@@ -906,7 +914,7 @@ struct SearchView: View {
                     HStack(spacing: 4) {
                         recentRow(item)
                             .modifier(SwipeRow(on: item.kind == .album || (item.kind == .song && item.song != nil),
-                                               rightIcon: "text.insert", leftIcon: "text.badge.plus",
+                                               rightIcon: Theme.shared.swipeAppends ? "text.append" : "text.insert", leftIcon: "text.badge.plus",
                                                right: { queue(item, next: true) }, left: { queue(item, next: false) }))
                         Button { withAnimation { forget(item) } } label: {
                             Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.subtle)
@@ -1123,12 +1131,13 @@ struct LibraryView: View {
 
     /// One entry of the library, whatever it is. Of the books, the ones with a heart.
     enum Item: Identifiable {
-        case dj, favorites, downloads, playlist(Playlist), album(Album), artist(Artist), book(ABSItem, added: String), author(ABSAuthor, added: String)
+        case dj, favorites, downloads, history, playlist(Playlist), album(Album), artist(Artist), book(ABSItem, added: String), author(ABSAuthor, added: String)
         var id: String {
             switch self {
             case .dj: "dj"
             case .favorites: "favorites"
             case .downloads: "downloads"
+            case .history: "history"
             case .playlist(let p): "p" + p.id
             case .album(let a): "a" + a.id
             case .artist(let a): "r" + a.id
@@ -1144,7 +1153,7 @@ struct LibraryView: View {
         }
         var name: String {
             switch self {
-            case .dj, .favorites, .downloads: ""
+            case .dj, .favorites, .downloads, .history: ""
             case .playlist(let p): p.name
             case .album(let a): a.name
             case .artist(let a): a.name
@@ -1173,7 +1182,12 @@ struct LibraryView: View {
             default: ""
             }
         }
-        var pinned: Bool { if case .dj = self { true } else if case .favorites = self { true } else if case .downloads = self { true } else { false } }
+        var pinned: Bool {
+            switch self {
+            case .dj, .favorites, .downloads, .history: true
+            default: false
+            }
+        }
     }
 
     var body: some View {
@@ -1316,6 +1330,7 @@ struct LibraryView: View {
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                 }
                 Spacer()
+                if hasMusic { NewPlaylistButton() }
                 Button { withAnimation(.easeOut(duration: 0.15)) { searching = true }; searchFocused = true } label: {
                     Image(systemName: "magnifyingglass")
                 }
@@ -1398,7 +1413,7 @@ struct LibraryView: View {
         switch filter {
         case nil:
             // The DJ is part of the library for people who turned it on
-            pinned = hasMusic ? (app.player.dj.ready && app.isOnline ? [.dj] : []) + [.favorites] : []
+            pinned = hasMusic ? (app.player.dj.ready && app.isOnline ? [.dj] : []) + [.favorites, .history] : []
             rest = hasMusic ? playlists.map(Item.playlist) + (starred?.album ?? []).map(Item.album) + (starred?.artist ?? []).map(Item.artist) : []
             rest += bookItems { _ in true } + authorItems
         case .playlists:
@@ -1409,7 +1424,7 @@ struct LibraryView: View {
         case .artists:
             rest = (starred?.artist ?? []).map(Item.artist) + authorItems
         case .downloads:
-            pinned = [.downloads] + (downloadedFavorites > 0 ? [.favorites] : [])
+            pinned = [.downloads] + (hasMusic ? [.history] : []) + (downloadedFavorites > 0 ? [.favorites] : [])
             rest = dl.index.playlists.values.map(Item.playlist) + dl.index.albums.values.map(Item.album)
             rest += app.books.downloads.sorted.map { .book($0.item, added: "") }
         case .books:
@@ -1485,6 +1500,7 @@ struct LibraryView: View {
         case .dj: .dj
         case .favorites: .favorites
         case .downloads: .downloads
+        case .history: .history
         case .playlist(let p): .playlist(p.id)
         case .album(let a): .album(a.id)
         case .artist(let a): .artist(a.id)
@@ -1501,6 +1517,7 @@ struct LibraryView: View {
                 ? String(localized: "\(downloadedFavorites) of \(starred?.song?.count ?? 0) downloaded")
                 : String(localized: "Playlist • \(starred?.song?.count ?? 0) songs")
         case .downloads: String(localized: "\(app.downloads.downloadedSongs.count) songs")
+        case .history: String(localized: "Songs heard on this iPhone")
         case .playlist(let p): [String(localized: "Playlist"), p.owner].compactMap { $0 }.joined(separator: " • ")
         case .album(let a): [String(localized: "Album"), a.artist].compactMap { $0 }.joined(separator: " • ")
         case .artist: String(localized: "Artist")
@@ -1527,6 +1544,7 @@ struct LibraryView: View {
         case .dj: "DJ"
         case .favorites: String(localized: "Favorite songs")
         case .downloads: String(localized: "Downloads")
+        case .history: String(localized: "Recently played")
         default: item.name
         }
     }
@@ -1536,6 +1554,7 @@ struct LibraryView: View {
         case .dj: DJArt()
         case .favorites: FavoritesArt()
         case .downloads: DownloadsArt()
+        case .history: HistoryArt()
         case .playlist(let p): CoverView(id: p.coverArt ?? p.id, size: size, corner: 2)
         case .album(let a): CoverView(id: a.coverArt ?? a.id, size: size, corner: 2)
         case .artist(let a): CoverView(id: a.coverArt ?? a.id, size: size, round: true)
@@ -1569,11 +1588,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private func bookMenu(_ item: Item) -> some View {
-        if case .book(let b, _) = item {
-            Button { app.books.toggleFavorite(b) } label: {
-                app.books.isFavorite(b.id) ? Label("Remove from favorites", systemImage: "heart.slash") : Label("Add to favorites", systemImage: "heart")
-            }
-        }
+        if case .book(let b, _) = item { BookItemMenu(item: b) }
         if case .author(let a, _) = item { AuthorFavoriteMenu(id: a.id, name: a.name) }
     }
 
@@ -1706,8 +1721,6 @@ struct PlaylistsView: View {
     @State private var playlists: [Playlist] = []
     @State private var error: String?
     @State private var loaded = false
-    @State private var naming = false
-    @State private var newName = ""
 
     var body: some View {
         ScrollView {
@@ -1719,15 +1732,7 @@ struct PlaylistsView: View {
         .overlay { LoadState(loading: !loaded, error: playlists.isEmpty ? error : nil) { await load() } }
         .refreshable { await pulled { await load() } }
         .navigationTitle("Playlists")
-        .toolbar {
-            Button { newName = ""; naming = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("New playlist")
-        }
-        .alert("New playlist", isPresented: $naming) {
-            TextField("Name", text: $newName)
-            Button("Create") { Task { await create() } }
-            Button("Cancel", role: .cancel) {}
-        }
+        .toolbar { NewPlaylistButton() }
         .task(id: app.playlistsVersion) { await load() }
     }
 
@@ -1736,12 +1741,31 @@ struct PlaylistsView: View {
         loaded = true
     }
 
+}
+
+/// A plus that asks for a name and makes an empty playlist on the server. In the library and on the playlists page.
+struct NewPlaylistButton: View {
+    @Environment(AppModel.self) private var app
+    @State private var naming = false
+    @State private var newName = ""
+
+    var body: some View {
+        Button { newName = ""; naming = true } label: { Image(systemName: "plus") }
+            .accessibilityLabel("New playlist")
+            .alert("New playlist", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Create") { Task { await create() } }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+
     private func create() async {
         let name = newName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, let client = app.client else { return }
         do {
             try await client.createPlaylist(name: name, songIds: [])
             app.playlistsChanged()
+            app.notify(String(localized: "Playlist created"))
         } catch {
             if let message = error.userMessage { app.notify(message) }
         }

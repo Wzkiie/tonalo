@@ -44,6 +44,8 @@ final class Theme {
     var accentHex: String { didSet { defaults.set(accentHex, forKey: "accentHex") } }
     var coverTint: Bool { didSet { defaults.set(coverTint, forKey: "coverTint") } }
     var lyricsFirst: Bool { didSet { defaults.set(lyricsFirst, forKey: "lyricsFirst") } }
+    /// Swiping a song to the right adds it at the end of the queue instead of right after the current song.
+    var swipeAppends: Bool { didSet { defaults.set(swipeAppends, forKey: "swipeAppends") } }
     var startTab: Int { didSet { defaults.set(startTab, forKey: "startTab") } }
     var hiddenHomeRows: Set<String> { didSet { defaults.set(Array(hiddenHomeRows), forKey: "hiddenHomeRows") } }
 
@@ -56,6 +58,7 @@ final class Theme {
         accentHex = defaults.string(forKey: "accentHex") ?? Self.defaultAccent
         coverTint = defaults.object(forKey: "coverTint") as? Bool ?? true
         lyricsFirst = defaults.bool(forKey: "lyricsFirst")
+        swipeAppends = defaults.bool(forKey: "swipeAppends")
         startTab = defaults.integer(forKey: "startTab")
         hiddenHomeRows = Set(defaults.stringArray(forKey: "hiddenHomeRows") ?? [])
     }

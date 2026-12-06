@@ -12,6 +12,7 @@ I18N.add('nl', {
   'Alle Songs zufällig': 'Alle nummers willekeurig',
   'Alle anzeigen': 'Alles tonen',
   'Als Nächstes': 'Hierna',
+  'In der Warteschlange': 'In de wachtrij',
   'Als Nächstes abspielen': 'Hierna afspelen',
   'Als Nächstes · {n} Songs, {dur}': 'Hierna · {n} nummers, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'Hierna · {n} nummer, {dur}',

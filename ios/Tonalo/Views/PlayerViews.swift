@@ -26,8 +26,8 @@ struct MiniPlayer: View {
             HStack(spacing: 10) {
                 CoverView(id: song.coverArt ?? song.albumId, size: 120, corner: 4).frame(width: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(song.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(song.artist ?? "").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    MarqueeText(text: song.title, font: .system(size: 13, weight: .semibold), running: app.player.isPlaying)
+                    MarqueeText(text: song.artist ?? "", font: .system(size: 13), color: .white.opacity(0.7), running: app.player.isPlaying)
                 }
                 .offset(x: swipe)
                 Spacer(minLength: 8)
@@ -274,9 +274,9 @@ struct NowPlayingView: View {
             Spacer(minLength: 16)
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(song.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
+                    MarqueeText(text: song.title, font: .system(size: 22, weight: .bold), running: app.player.isPlaying)
                     Button { if let id = song.artistId { ui.open(.artist(id)) } } label: {
-                        Text(song.artist ?? "").font(.system(size: 16)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        MarqueeText(text: song.artist ?? "", font: .system(size: 16), color: .white.opacity(0.7), running: app.player.isPlaying)
                     }
                     .buttonStyle(.plain)
                 }
@@ -361,6 +361,7 @@ struct NowPlayingView: View {
         case .search: String(localized: "PLAYING FROM SEARCH")
         case .favorites: String(localized: "PLAYING FROM FAVORITES")
         case .downloads: String(localized: "PLAYING FROM DOWNLOADS")
+        case .history: String(localized: "PLAYING FROM RECENTLY PLAYED")
         case .mix: String(localized: "PLAYING MIX")
         case .radio: String(localized: "PLAYING RADIO")
         case .dj: String(localized: "PICKED FOR YOU")
@@ -379,6 +380,7 @@ struct NowPlayingView: View {
         case .artist: if let id = c.id { ui.open(.artist(id)) }
         case .favorites: ui.open(.favorites)
         case .downloads: ui.open(.downloads)
+        case .history: ui.open(.history)
         default: break
         }
     }
@@ -387,7 +389,7 @@ struct NowPlayingView: View {
         let p = app.player
         return HStack {
             Button { Task { await p.cycleShuffle() } } label: { toggleIcon("shuffle", on: p.shuffle, badge: p.smart && p.shuffle ? "sparkles" : nil) }
-                .accessibilityLabel(p.smart ? "Smart Shuffle" : "Shuffle")
+                .accessibilityLabel(p.smart ? Text("Smart Shuffle") : Text("Shuffle"))
             Spacer()
             Button { p.previous() } label: { Image(systemName: "backward.end.fill").font(.system(size: 30)) }
                 .accessibilityLabel("Previous")
@@ -538,13 +540,14 @@ struct QueueView: View {
                         SongRow(song: cur, showCover: true, swipe: false) { p.toggle() }
                     } header: { header("Now playing") }
                 }
-                Section {
-                    ForEach(rows(p.upNext)) { row in
-                        SongRow(song: row.song, showCover: true, holdMenu: false, swipe: false) { p.jump(to: p.index + 1 + row.offset) }
-                    }
-                    .onDelete { set in set.sorted(by: >).forEach { p.remove(at: p.index + 1 + $0) } }
-                    .onMove { from, to in p.moveUpNext(from: from, to: to) }
-                } header: { header(p.context.map { "Next from: \($0.name)" } ?? "Next in queue") }
+                // Songs added with "play next" get their own section, ahead of the rest of the album or playlist
+                let next = p.upNext, added = min(p.addedCount, next.count)
+                if added > 0 {
+                    upNext(Array(next[..<added]), from: 0, title: "In queue")
+                }
+                if added < next.count {
+                    upNext(Array(next[added...]), from: added, title: p.context.map { "Next from: \($0.name)" } ?? (added > 0 ? "Next up" : "Next in queue"))
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -556,6 +559,18 @@ struct QueueView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Color.canvas)
+    }
+
+    /// Part of what comes next; `from` counts from the song after the current one.
+    private func upNext(_ songs: [Song], from: Int, title: LocalizedStringKey) -> some View {
+        let p = app.player
+        return Section {
+            ForEach(rows(songs)) { row in
+                SongRow(song: row.song, showCover: true, holdMenu: false, swipe: false) { p.jump(to: p.index + 1 + from + row.offset) }
+            }
+            .onDelete { set in set.sorted(by: >).forEach { p.remove(at: p.index + 1 + from + $0) } }
+            .onMove { set, to in p.moveUpNext(from: IndexSet(set.map { $0 + from }), to: to + from) }
+        } header: { header(title) }
     }
 
     private func header(_ title: LocalizedStringKey) -> some View {

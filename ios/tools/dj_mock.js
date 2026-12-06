@@ -4,7 +4,7 @@
 // the list – plus a duplicate, a number that isn't in the list and a line with a line break, which
 // the app has to drop. MOCK_BAD=1 answers with nonsense, MOCK_FAIL=1 with error 500 (MOCK_FAIL_AFTER=1: only after the first answer),
 // MOCK_THINK=1 answers empty unless thinking is turned off, MOCK_NOFORMAT=1 answers empty while a format is asked for,
-// MOCK_NOTHINK=1 rejects the think switch,
+// MOCK_NOTHINK=1 rejects the think switch, MOCK_CLEAN=1 leaves the markup out of the line (for screenshots),
 // MOCK_REDIRECT=1 with a redirect the app must not follow (no request to /stolen may show up).
 const http = require('http');
 let chats = 0;
@@ -32,6 +32,6 @@ http.createServer((req, res) => {
     const numbers = user.split('\n').map(l => parseInt(l)).filter(n => !isNaN(n));
     const picked = numbers.sort(() => Math.random() - 0.5).slice(0, 16);
     const mood = /wish: (.*)/i.exec(user)?.[1] || (/change of mood/.test(user) ? 'Andere Richtung' : /more like/.test(user) ? 'Mehr davon' : 'Abendstimmung');
-    send(200, { message: { role: 'assistant', content: JSON.stringify({ line: mood + '\n<b>x</b>', songs: [...picked, picked[0], 9999, -1] }) } });
+    send(200, { message: { role: 'assistant', content: JSON.stringify({ line: mood + (process.env.MOCK_CLEAN ? '' : '\n<b>x</b>'), songs: [...picked, picked[0], 9999, -1] }) } });
   });
 }).listen(port, () => console.log('DJ mock on http://127.0.0.1:' + port));

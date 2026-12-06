@@ -42,7 +42,9 @@ var Player = (function () {
     if (s && s.duration) return s.duration;
     return isFinite(audio.duration) ? audio.duration : 0;
   }
-  function position() { if (rm) return station ? 0 : rPos(); if (br && br.phase === 'handoff') return br.a.currentTime - br.t0; return station ? (audio.currentTime || 0) : offset + (audio.currentTime || 0); }
+  // While a reload waits for its seek (pendingSeek), the element still reads 0: report the target, so the UI,
+  // the saved position and a second reload in a row don't fall back to 0:00
+  function position() { if (rm) return station ? 0 : rPos(); if (br && br.phase === 'handoff') return br.a.currentTime - br.t0; return station ? (audio.currentTime || 0) : (pendingSeek || offset + (audio.currentTime || 0)); }
   function radioOn() { return typeof Radio !== 'undefined'; }
   function djPlays() { return !!context && context.kind === 'dj' && typeof DJ !== 'undefined'; }
 
@@ -333,11 +335,11 @@ var Player = (function () {
   function freshPos() { return Date.now() - (U.ustore.get('posAt', 0) || 0) < RESUME_MS ? (U.ustore.get('pos', 0) || 0) : 0; }
 
   // Der TV spielt den Song im Original nicht: einmal als MP3 vom Server, an derselben Stelle. false, wenn das schon versucht wurde.
-  function retryAsMp3() {
+  function retryAsMp3(noLearn) {
     var cur = current();
     if (!cur || station || transcoding()) return false;
     fallbackId = cur.id;
-    learnFor = cur.id;
+    learnFor = noLearn ? null : cur.id; // the song already played as original: the format is fine, don't count it
     var at = Math.floor(pendingSeek || position());
     offset = at > 1 ? at : 0;
     pendingSeek = 0;
@@ -356,14 +358,65 @@ var Player = (function () {
       var s = current();
       if (el !== audio || station || !s || s.id !== id || transcoding()) return;
       if ((el.currentTime || 0) > 0.5 || (el.paused && el.readyState >= 2)) return; // läuft, oder wurde angehalten
+      if (playedId === id) return; // a reload mid-song that waits for the network: not a format problem (stall watch takes it)
       console.warn('Kein Ton nach 5 s – als MP3 neu versucht');
       retryAsMp3();
     }, 5000);
   }
 
-  function load(startAt, autoplay) {
+  // ---- The stream breaks off mid-song (mobile data, Wi-Fi handover, server restart): continue at the same spot instead
+  // of skipping, or of starting over with repeat one / a one-song queue. Triggers: 'ended' well before the song's length,
+  // an 'error' after the song already played, and no progress for 15 s while playing.
+  var playedId = null;  // song that has played on this device since it was loaded (so its format works here)
+  var brk = { id: null, at: -1, tries: 0, timer: 0, first: '' };
+  // The round began with an early 'ended' and the reload failed at the same spot: either the network is down, or the
+  // length in the tags is off and a converted stream has nothing left past the real end (the song is over)
+  function pastEnd() {
+    var s = current();
+    return !!s && brk.id === s.id && brk.first === 'ended' && brk.tries > 0 && position() < brk.at + 1;
+  }
+  function resumeAfterBreak(why) {
+    var s = current();
+    if (!s || station || rm || br) return false;
+    var pos = position();
+    // A new song, or it got well past the last break: a new break, not the same one again
+    if (brk.id !== s.id || pos > brk.at + 20) { clearTimeout(brk.timer); brk = { id: s.id, at: -1, tries: 0, timer: 0, first: why }; }
+    // Ended again at the same spot: the length in the tags is off, the song really is over
+    if (brk.tries >= 4 || (why === 'ended' && brk.tries && pos < brk.at + 1)) return false;
+    brk.tries++; brk.at = pos;
+    var mine = brk, wait = why === 'error' ? 1000 * Math.pow(2, brk.tries - 1) : 0; // network down: 1, 2, 4, 8 s
+    console.warn('Stream broke off (' + why + ') at ' + pos.toFixed(1) + ' s, continuing there (try ' + brk.tries + ')');
+    clearTimeout(brk.timer);
+    brk.timer = setTimeout(function () {
+      if (brk !== mine || current() !== s || station || rm) return;
+      var keep = scrobbled;
+      load(pos, true, true);
+      scrobbled = keep; // same listen: no second scrobble
+    }, wait);
+    return true;
+  }
+  // Gave up after a network error mid-song: stop at the spot, play continues there (instead of skipping song after song)
+  function haltAt(pos) {
+    try { audio.pause(); } catch (e) { /* egal */ }
+    audio.removeAttribute('src');
+    try { audio.load(); } catch (e) { /* egal */ }
+    offset = 0; pendingSeek = pos;
+    brk = { id: null, at: -1, tries: 0, timer: 0, first: '' }; // pressing play starts a fresh round of retries
+    savePos(Math.floor(pos));
+    emit('state'); emit('time');
+  }
+  // Stall watch: playing, but the position hasn't moved for 15 s (a connection that hangs without an error)
+  var prog = { p: -1, at: 0 };
+  setInterval(function () {
+    var now = Date.now(), p = position();
+    if (rm || station || br || xf || !current() || !audio.src || audio.paused || audio.ended || p !== prog.p) { prog.p = p; prog.at = now; return; }
+    if (p > 1 && now - prog.at > 15000) { prog.at = now; resumeAfterBreak('stall'); }
+  }, 1000);
+
+  function load(startAt, autoplay, resume) {
     var s = current();
     if (!s) return;
+    if (!resume) clearTimeout(brk.timer);
     if (!xfStarting) stopFade();
     // Der Song lief am TV bis zum Ende aus: der nächste bleibt stumm, bis er läuft, und kommt dann hoch
     if (dip.keep) { dip.keep = false; if (autoplay !== false && dip.mode === 'out') setDip('wait'); else setDip('idle'); }
@@ -378,14 +431,15 @@ var Player = (function () {
       if (transcoding()) { opts.offset = startAt; offset = Math.floor(startAt); }
       else pendingSeek = startAt;
     }
-    audio.src = API.streamUrl(s.id, opts);
+    // After a break, a new address: the browser's media cache would otherwise hand back the same broken-off copy
+    audio.src = API.streamUrl(s.id, opts) + (resume ? '&_=' + Date.now() : '');
     applyVolume();
     if (autoplay !== false) {
       watchStart(audio, s.id);
       var p = audio.play();
       if (p && p.catch) p.catch(function (e) { console.warn('play()', e); });
     }
-    if (settings().scrobble && autoplay !== false) API.scrobble(s.id, false);
+    if (settings().scrobble && autoplay !== false && !resume) API.scrobble(s.id, false);
     emit('track', s);
     persist();
     if (context && context.kind === 'radio' && radioOn()) Radio.refillIfNeeded();
@@ -404,11 +458,11 @@ var Player = (function () {
       var first = (opts && opts.shuffle && start === 0 && !(opts && opts.keepStart)) ? null : songs[start];
       original = songs.slice();
       var rest = U.shuffle(songs.filter(function (s, i) { return !first || i !== start; }));
-      queue = first ? [first].concat(rest) : rest;
+      addedEnd = 0; queue = first ? [first].concat(rest) : rest;
       index = 0;
     } else {
       original = null;
-      queue = songs.slice();
+      addedEnd = 0; queue = songs.slice();
       index = Math.min(start, queue.length - 1);
     }
     errorStreak = 0;
@@ -418,11 +472,16 @@ var Player = (function () {
     if (opts && opts.smart && shuffleOn) startSmart();
   }
 
+  var addedEnd = 0; // end of the songs added with "play next"
+
   function playNext(songs) {
     songs = U.asArray(songs);
     if (rm) return rAdd('playNext', songs);
     if (!queue.length) return playList(songs, 0);
-    Array.prototype.splice.apply(queue, [index + 1, 0].concat(songs));
+    // Songs added this way line up behind each other, before the rest of the album or playlist
+    var at = Math.min(Math.max(index + 1, addedEnd), queue.length);
+    Array.prototype.splice.apply(queue, [at, 0].concat(songs));
+    addedEnd = at + songs.length;
     if (original) original = original.concat(songs);
     emit('queue', queue); persist();
     U.toast(T.n(songs.length, 'Wird als Nächstes gespielt', '{n} Songs als Nächstes'));
@@ -444,7 +503,7 @@ var Player = (function () {
     songs = U.asArray(songs);
     if (!queue.length || index < 0) return playList(songs, 0, { context: ctx || context });
     endSmart();
-    queue = queue.slice(0, index + 1).concat(songs);
+    addedEnd = 0; queue = queue.slice(0, index + 1).concat(songs);
     original = null;
     shuffleOn = false;
     if (ctx) context = ctx;
@@ -456,6 +515,9 @@ var Player = (function () {
     if (rm) return rNo();
     if (from === to || from <= index || to <= index || from >= queue.length || to >= queue.length) return;
     queue.splice(to, 0, queue.splice(from, 1)[0]);
+    // Moved out of or into the songs added with "play next": that part grows or shrinks with it
+    if (from < addedEnd && to >= addedEnd) addedEnd--;
+    else if (from >= addedEnd && to < addedEnd && addedEnd > index + 1) addedEnd++;
     emit('queue', queue); persist();
   }
 
@@ -470,6 +532,7 @@ var Player = (function () {
     if (rm) return rNo();
     var wasCurrent = i === index;
     var removed = queue.splice(i, 1)[0];
+    if (i < addedEnd) addedEnd--;
     if (original) original = original.filter(function (s) { return s !== removed; });
     if (i < index) index--;
     if (wasCurrent) {
@@ -498,7 +561,7 @@ var Player = (function () {
     }
     if (auto && repeat === 'one') { load(0, true); return; }
     if (index < queue.length - 1) index++;
-    else if (repeat === 'all' || !auto) index = 0;
+    else if (repeat === 'all' || !auto) { index = 0; addedEnd = 0; } // wrapped around: the added songs were all heard
     else { audio.pause(); emit('state'); autoplay(); return; }
     load(0, true);
     emit('queue', queue);
@@ -524,6 +587,7 @@ var Player = (function () {
     if (station) { switchStation(-1); return; }
     if (!queue.length) return;
     if (position() > 3) { seek(0); return; }
+    if (index === 0) addedEnd = 0;
     index = index > 0 ? index - 1 : (repeat === 'all' ? queue.length - 1 : 0);
     load(0, true);
     emit('queue', queue);
@@ -531,14 +595,16 @@ var Player = (function () {
 
   function toggle() {
     if (rm) return rPlayPause(!rPlaying());
+    clearTimeout(brk.timer);
     stopFade();
     if (station) { if (audio.paused) playStation(station); else audio.pause(); return; }
     if (!current()) return;
     if (!audio.src) { load(freshPos(), true); return; }
+    if (audio.paused && audio.error) { load(position(), true); return; } // the stream had failed: reload at the same spot
     if (audio.paused) audio.play(); else audio.pause();
   }
   function play() { if (rm) { if (!rPlaying()) rPlayPause(true); return; } if (audio.paused) toggle(); }
-  function pause() { if (rm) { if (rPlaying()) rPlayPause(false); return; } stopFade(); if (!audio.paused) audio.pause(); }
+  function pause() { if (rm) { if (rPlaying()) rPlayPause(false); return; } clearTimeout(brk.timer); stopFade(); if (!audio.paused) audio.pause(); }
 
   function stop() {
     stopFade();
@@ -561,6 +627,7 @@ var Player = (function () {
       var wasPaused = audio.paused;
       load(sec, !wasPaused);
     } else {
+      if (pendingSeek) pendingSeek = sec; // still loading: the new spot replaces the one it was about to seek to
       try { audio.currentTime = sec; } catch (e) { /* noch nicht geladen */ }
     }
     emit('time');
@@ -577,11 +644,11 @@ var Player = (function () {
     if (on) {
       original = queue.slice();
       var rest = U.shuffle(queue.filter(function (s, i) { return i !== index; }));
-      queue = cur ? [cur].concat(rest) : rest;
+      addedEnd = 0; queue = cur ? [cur].concat(rest) : rest;
       index = 0;
     } else if (original) {
       // Läuft gerade ein Song von außerhalb der Liste, bleibt er als Erster und die Liste folgt
-      queue = cur && original.indexOf(cur) < 0 ? [cur].concat(original) : original;
+      addedEnd = 0; queue = cur && original.indexOf(cur) < 0 ? [cur].concat(original) : original;
       original = null;
       index = Math.max(0, queue.indexOf(cur));
     }
@@ -596,7 +663,7 @@ var Player = (function () {
   function removeSmart() {
     if (!smart) return;
     var cur = current();
-    queue = queue.filter(function (s, i) { return i <= index || !smartIds[s.id]; });
+    addedEnd = 0; queue = queue.filter(function (s, i) { return i <= index || !smartIds[s.id]; });
     index = Math.max(0, queue.indexOf(cur));
     endSmart();
   }
@@ -616,7 +683,7 @@ var Player = (function () {
       if ((i + 1 + lead) % 2 === 0 && k < outs.length) { smartIds[outs[k].id] = true; built.push(outs[k]); k++; }
     }
     smartPool = outs.slice(k);
-    queue = head.concat(built);
+    addedEnd = 0; queue = head.concat(built);
     emit('queue', queue); persist();
   }
 
@@ -813,7 +880,7 @@ var Player = (function () {
   }
 
   function take(offer, autoplay) {
-    endSmart(); queue = offer.songs.slice(); original = null; shuffleOn = false; index = offer.index; context = null;
+    endSmart(); addedEnd = 0; queue = offer.songs.slice(); original = null; shuffleOn = false; index = offer.index; context = null;
     errorStreak = 0;
     if (autoplay) {
       load(offer.pos, true);
@@ -848,7 +915,7 @@ var Player = (function () {
 
   function restore() {
     if (rm) return;
-    queue = U.ustore.get('queue', []) || [];
+    addedEnd = 0; queue = U.ustore.get('queue', []) || [];
     index = U.ustore.get('index', -1);
     repeat = U.ustore.get('repeat', 'off');
     shuffleOn = U.ustore.get('shuffle', false);
@@ -933,7 +1000,7 @@ var Player = (function () {
     rState = s || null;
     rAt = at || Date.now();
     var active = !!s && !!s.active;
-    queue = active && s.queue ? s.queue : [];
+    addedEnd = 0; queue = active && s.queue ? s.queue : [];
     index = active && queue.length ? (s.index >= 0 ? s.index : 0) : -1;
     rOffset = active ? (+s.offset || 0) : 0;
     original = null;
@@ -968,7 +1035,7 @@ var Player = (function () {
     clearInterval(rTimer); rTimer = null;
     rm = null; rState = null; rSig = '';
     var b = rSaved; rSaved = null;
-    queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
+    addedEnd = 0; queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
     shuffleOn = b ? b.shuffle : false; repeat = b ? b.repeat : 'off'; context = b ? b.context : null; station = null;
     if (!quiet) { emit('track', current()); emit('queue', queue); emit('mode'); emit('state'); emit('time'); }
   }
@@ -977,7 +1044,15 @@ var Player = (function () {
   players.forEach(function (el) {
     function listen(name, fn) { el.addEventListener(name, function () { if (el === audio) fn(); }); }
     listen('loadedmetadata', function () {
-      if (pendingSeek) { try { audio.currentTime = pendingSeek; } catch (e) { /* egal */ } pendingSeek = 0; }
+      if (!pendingSeek) return;
+      var to = pendingSeek, sk = audio.seekable, ok = false;
+      try { audio.currentTime = to; } catch (e) { /* egal */ }
+      // Only a known, too-short seekable range counts; an empty one (not reported yet) is trusted
+      try { ok = !sk.length; for (var i = 0; i < sk.length; i++) if (sk.start(i) <= to && sk.end(i) >= to) ok = true; } catch (e) { ok = true; }
+      // The server can't seek in this stream (no byte ranges, e.g. converting on the fly): the element would start at 0:00.
+      // Ask the server to start there instead (timeOffset, as MP3 like retryAsMp3).
+      if (!ok && !transcoding() && current()) { fallbackId = current().id; var keep = scrobbled; load(to, !audio.paused, true); scrobbled = keep; return; }
+      pendingSeek = 0;
     });
     listen('playing', function () {
       errorStreak = 0;
@@ -995,6 +1070,9 @@ var Player = (function () {
     listen('ended', function () {
       if (station) { emit('state'); return; }
       if (br && br.phase === 'overlap') { bridgeAfterEnd(); return; }
+      // Ended well before its length: the stream broke off. Continue there (also with repeat one and as the last song).
+      var d = duration(), p = position();
+      if (d && p > 1 && d - p > 5 && resumeAfterBreak('ended')) return;
       if (dip.mode === 'out') dip.keep = true;
       next(true);
     });
@@ -1002,6 +1080,7 @@ var Player = (function () {
       emit('time');
       if (station) return;
       if (learnFor && audio.currentTime > 1) { var ls = current(); if (ls && ls.id === learnFor) learn(ls); learnFor = null; }
+      if (audio.currentTime > 1 && current()) playedId = current().id;
       maybeCrossfade();
       var s = current(), d = duration(), p = position();
       if (s && !scrobbled && settings().scrobble && d && (p > d / 2 || p > 240)) {
@@ -1013,10 +1092,21 @@ var Player = (function () {
     listen('error', function () {
       if (station) { U.toast(T('Dieser Sender kann gerade nicht abgespielt werden.')); emit('state'); return; }
       if (!audio.src || !current()) return;
+      var code = audio.error ? audio.error.code : '?', played = playedId === current().id;
+      // The song already played here: most likely the connection dropped, not a format problem. Continue at the spot.
+      if (played && pastEnd()) {
+        // The server answers: the file really ends here, next song. No answer: the network is down, keep retrying here.
+        var s0 = current();
+        API.ping().then(function () { if (current() === s0) next(true); },
+          function () { if (current() === s0 && !resumeAfterBreak('error')) haltAt(position()); });
+        return;
+      }
+      if (played && resumeAfterBreak('error')) return;
       // Ein Format, das der TV nicht abspielt (z. B. ALAC, Opus): einmal vom Server als MP3 umwandeln lassen, an derselben Stelle
-      if (retryAsMp3()) return;
+      if (retryAsMp3(played)) return;
+      // Still failing mid-song (network down for longer): stop at the spot instead of skipping through songs that fail too
+      if (played) { haltAt(position()); U.toast(T('Wiedergabefehler ({code}) – gestoppt', { code: code })); return; }
       errorStreak++;
-      var code = audio.error ? audio.error.code : '?';
       U.toast(T(errorStreak < 4 ? 'Wiedergabefehler ({code}) – Song wird übersprungen' : 'Wiedergabefehler ({code}) – gestoppt', { code: code }));
       if (errorStreak < 4 && queue.length > 1) setTimeout(function () { next(true); }, 1200);
       else { try { audio.pause(); } catch (e) { /* egal */ } }
@@ -1039,6 +1129,8 @@ var Player = (function () {
     },
     playList: playList,
     playNext: playNext,
+    // How many songs added with "play next" are still ahead, right after the current one
+    added: function () { return rm ? 0 : Math.max(0, Math.min(addedEnd, queue.length) - index - 1); },
     enqueue: enqueue,
     move: move,
     jump: jump,

@@ -12,6 +12,7 @@ I18N.add('fr', {
   'Alle Songs zufällig': 'Tous les titres en aléatoire',
   'Alle anzeigen': 'Tout afficher',
   'Als Nächstes': 'À suivre',
+  'In der Warteschlange': 'Dans la file d\'attente',
   'Als Nächstes abspielen': 'Lire ensuite',
   'Als Nächstes · {n} Songs, {dur}': 'À suivre · {n} titres, {dur}',
   'Als Nächstes · {n} Song, {dur}': 'À suivre · {n} titre, {dur}',

@@ -66,12 +66,13 @@ struct AppearanceView: View {
             Section {
                 Toggle("Tint backgrounds with cover colors", isOn: $theme.coverTint)
                 Toggle("Show lyrics first in the player", isOn: $theme.lyricsFirst)
+                Toggle("Swipe adds songs to the end of the queue", isOn: $theme.swipeAppends)
                 Picker("Start screen", selection: $theme.startTab) {
                     Text("Home").tag(0)
                     Text("Search").tag(1)
                     Text("Library").tag(2)
                 }
-            } header: { Text("Behavior") }
+            } header: { Text("Behavior") } footer: { Text("Off: a song swiped to the right plays next.") }
 
             Section("Home screen rows") {
                 ForEach(Theme.homeRows, id: \.id) { row in

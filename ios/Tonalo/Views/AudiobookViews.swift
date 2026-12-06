@@ -92,6 +92,7 @@ struct BookCard: View {
             .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .contextMenu { BookItemMenu(item: item) }
     }
 }
 
@@ -165,6 +166,28 @@ struct AuthorFavoriteMenu: View {
     var body: some View {
         Button { app.books.toggleFavoriteAuthor(id: id, name: name) } label: {
             app.books.isFavoriteAuthor(id) ? Label("Remove from favorites", systemImage: "heart.slash") : Label("Add to favorites", systemImage: "heart")
+        }
+    }
+}
+
+/// Long press on a book or podcast, wherever it is listed.
+struct BookItemMenu: View {
+    @Environment(AppModel.self) private var app
+    let item: ABSItem
+
+    var body: some View {
+        let finished = app.books.isFinished(item.id)
+        if !item.isPodcast {
+            Button { app.bookPlayer.play(item) } label: {
+                let started = (app.books.progress(of: item)?.progress ?? 0) > 0 && !finished
+                Label(started ? "Continue" : "Play", systemImage: "play.fill")
+            }
+            Button { app.markFinished(item, !finished) } label: {
+                finished ? Label("Mark as not finished", systemImage: "arrow.uturn.backward.circle") : Label("Mark as finished", systemImage: "checkmark.circle")
+            }
+        }
+        Button { app.books.toggleFavorite(item) } label: {
+            app.books.isFavorite(item.id) ? Label("Remove from favorites", systemImage: "heart.slash") : Label("Add to favorites", systemImage: "heart")
         }
     }
 }
@@ -327,7 +350,7 @@ struct AudiobookView: View {
                 if !item.isPodcast {
                     Menu {
                         Button(p?.isFinished == true ? "Mark as not finished" : "Mark as finished") {
-                            Task { try? await app.books.setFinished(item, episode: nil, finished: p?.isFinished != true) }
+                            app.markFinished(item, p?.isFinished != true)
                         }
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: 22)).foregroundStyle(Color.subtle).frame(height: 32)
@@ -600,6 +623,7 @@ private struct BookItems: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { BookItemMenu(item: item) }
                 }
             }
         } else {
@@ -1343,6 +1367,21 @@ struct AudiobookshelfSettingsView: View {
             fill()
         } catch {
             self.error = error.userMessage
+        }
+    }
+}
+
+extension AppModel {
+    /// Finished or not, from a menu. The book that is playing stops first, or its next position report
+    /// would mark it unfinished again.
+    func markFinished(_ item: ABSItem, _ finished: Bool) {
+        let playing = finished && bookPlayer.item?.id == item.id
+        if playing { bookPlayer.close() }
+        Task {
+            // Its last position goes to the server on closing: the mark has to come after it
+            if playing { try? await Task.sleep(for: .seconds(1.5)) }
+            do { try await books.setFinished(item, episode: nil, finished: finished) }
+            catch { if let text = error.userMessage { notify(text) } }
         }
     }
 }

@@ -91,6 +91,7 @@ struct AlbumView: View {
                                    cancel: { app.downloads.cancelCollection(songs, album: album.id) })
                         .font(.system(size: 22)).foregroundStyle(Color.subtle)
                     Menu {
+                        Button { app.player.playNext(songs) } label: { Label("Play next", systemImage: "text.insert") }
                         Button { app.player.enqueue(songs) } label: { Label("Add to queue", systemImage: "text.append") }
                         Button { ui.addToPlaylist(songs) } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
                         if app.player.dj.ready {
@@ -100,7 +101,7 @@ struct AlbumView: View {
                             NavigationLink(value: Route.artist(artistId)) { Label("Go to artist", systemImage: "music.mic") }
                         }
                     } label: { Image(systemName: "ellipsis").font(.system(size: 22)).foregroundStyle(Color.subtle).frame(height: 30) }
-                    PlayButtons(playing: playing,
+                    PlayButtons(playing: playing, from: .album, id: album.id,
                                 play: { playing ? app.player.toggle() : app.player.play(songs, context: context) },
                                 shuffle: { app.player.play(songs, shuffled: true, context: context) })
                 }
@@ -188,6 +189,7 @@ struct PlaylistView: View {
                                    cancel: { app.downloads.cancelCollection(songs, playlist: p.id) })
                         .font(.system(size: 22)).foregroundStyle(Color.subtle)
                     Menu {
+                        Button { app.player.playNext(songs) } label: { Label("Play next", systemImage: "text.insert") }
                         Button { app.player.enqueue(songs) } label: { Label("Add to queue", systemImage: "text.append") }
                         Button { ui.addToPlaylist(songs) } label: { Label("Add to other playlist", systemImage: "text.badge.plus") }
                         if app.player.dj.ready {
@@ -202,7 +204,7 @@ struct PlaylistView: View {
                             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete playlist", systemImage: "trash") }
                         }
                     } label: { Image(systemName: "ellipsis").font(.system(size: 22)).foregroundStyle(Color.subtle).frame(height: 30) }
-                    PlayButtons(playing: playing,
+                    PlayButtons(playing: playing, from: .playlist, id: p.id,
                                 play: { playing ? app.player.toggle() : app.player.play(songs, context: context) },
                                 shuffle: { app.player.play(songs, shuffled: true, context: context) },
                                 smartShuffle: { Task { await app.player.smartShuffle(songs, context: context) } })
@@ -310,9 +312,9 @@ struct FavoritesView: View {
             Text("\(list.count) songs").font(.system(size: 13)).foregroundStyle(Color.subtle)
         } actions: {
             HStack(spacing: 24) {
-                DownloadButton(songs: list, download: { app.downloads.download(list) }, remove: { app.downloads.removeLoose(list.map(\.id)) })
+                DownloadButton(songs: list, download: { app.downloads.downloadFavorites(list) }, remove: { app.downloads.removeFavorites(list) })
                     .font(.system(size: 22)).foregroundStyle(Color.subtle)
-                PlayButtons(playing: playing,
+                PlayButtons(playing: playing, from: .favorites,
                             play: { playing ? app.player.toggle() : app.player.play(list, context: context) },
                             shuffle: { app.player.play(list, shuffled: true, context: context) },
                             smartShuffle: { Task { await app.player.smartShuffle(list, context: context) } })
@@ -382,7 +384,7 @@ struct ArtistView: View {
                             Menu {
                                 Button { radio() } label: { Label("Artist radio", systemImage: "dot.radiowaves.left.and.right") }
                             } label: { Image(systemName: "ellipsis").font(.system(size: 22)).foregroundStyle(Color.subtle).frame(height: 30) }
-                            PlayButtons(playing: playing,
+                            PlayButtons(playing: playing, from: .artist, id: artist.id,
                                         play: { playing ? app.player.toggle() : (top.isEmpty ? playAll(shuffled: false) : app.player.play(top, context: context)) },
                                         shuffle: { playAll(shuffled: true) })
                         }

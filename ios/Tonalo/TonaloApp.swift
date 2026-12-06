@@ -49,6 +49,8 @@ enum Route: Hashable {
     case playlists
     case favorites
     case downloads
+    case history
+    case yearReview
     case stations
     case settings
     case devices
@@ -81,6 +83,8 @@ extension View {
             case .playlists: PlaylistsView()
             case .favorites: FavoritesView()
             case .downloads: DownloadsView()
+            case .history: HistoryView()
+            case .yearReview: YearReviewView()
             case .stations: StationsView()
             case .settings: SettingsView()
             case .devices: DevicesView()
@@ -108,6 +112,7 @@ struct RootView: View {
     #if DEBUG
     @State private var debugTV = false
     @State private var debugJukebox = false
+    @State private var debugStory: StoryLaunch?
     #endif
     @Environment(\.scenePhase) private var scenePhase
 
@@ -143,9 +148,12 @@ struct RootView: View {
         // -demoOpen tv / jukebox opens the devices / Jukebox page; -demoJukebox hosts a Jukebox right away
         .sheet(isPresented: $debugTV) { NavigationStack { DevicesView() } }
         .sheet(isPresented: $debugJukebox) { NavigationStack { JukeboxView() } }
+        .fullScreenCover(item: $debugStory) { YearStoryView(review: $0.review, name: app.storyName) }
         .task {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-demoJukebox") { app.jukeboxHost.start() }
+            // -demoYear makes up a year of listens from the server's songs (memory only), -demoOpen year / yearstory shows it
+            if args.contains("-demoYear") { await DemoYear.seed(app) }
             // -demoGuests "Mia,Leon" shows made-up guests, -demoToast "<text>" a notice (screenshots)
             if let g = args.firstIndex(of: "-demoGuests"), g + 1 < args.count {
                 app.jukeboxHost.demoGuests(args[g + 1].split(separator: ",").map(String.init))
@@ -178,6 +186,11 @@ struct RootView: View {
             if args[i + 1].hasPrefix("artist:") { paths[0].append(Route.artist(String(args[i + 1].dropFirst(7)))) }
             if args[i + 1].hasPrefix("playlist:") { paths[0].append(Route.playlist(String(args[i + 1].dropFirst(9)))) }
             if args[i + 1] == "favorites" { paths[0].append(Route.favorites) }
+            if args[i + 1] == "year" { paths[0].append(Route.yearReview) }
+            if args[i + 1] == "yearstory" {
+                let year = Calendar.current.component(.year, from: Date())
+                debugStory = StoryLaunch(review: YearReview(year: year, listens: ListenLog.all(app.currentId)))
+            }
             // -demoAct addsong:<playlist id> adds a song to that playlist, -demoAct heart gives a song a heart – both
             // fourteen seconds later, the way another page of the app would do it (to see the open page reload)
             if let k = args.firstIndex(of: "-demoAct"), k + 1 < args.count {
@@ -207,9 +220,17 @@ struct RootView: View {
             paths = [NavigationPath(), NavigationPath(), NavigationPath()]
             Task { await app.player.checkServerQueue() }
         }
+        // At launch and after switching accounts, a little after the first page has loaded
+        .task(id: app.currentId) {
+            try? await Task.sleep(for: .seconds(3))
+            await app.downloads.keepUp(force: true)
+        }
         // Continue where another device left off – and leave the queue on the server when going away
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { app.checkRoute(); app.tv.start(); Task { await app.player.checkServerQueue(); await app.player.flushScrobbles() } }
+            if phase == .active {
+                app.checkRoute(); app.tv.start()
+                Task { await app.player.checkServerQueue(); await app.player.flushScrobbles(); await app.downloads.keepUp() }
+            }
             if phase == .background { app.player.syncBeforeLeaving(); app.tv.stop(); app.downloads.saveNow(wait: true) }
         }
     }
@@ -381,6 +402,7 @@ struct ProfileMenu: View {
                 row(label: Text("Devices")) { Image(systemName: "tv").font(.system(size: 19)) } action: { ui.open(.devices) }
                 row(label: Text("Jukebox")) { Image(systemName: "person.2.wave.2").font(.system(size: 20)) } action: { ui.open(.jukebox) }
                 row(label: Text("DJ")) { DJMark().frame(width: 24, height: 24) } action: { ui.open(.dj) }
+                row(label: Text("Your year in music")) { Image(systemName: "chart.bar.fill").font(.system(size: 19)) } action: { ui.open(.yearReview) }
                 }
                 row(label: Text("Settings")) { Image(systemName: "gearshape").font(.system(size: 22)) } action: { ui.open(.settings) }
                 Spacer()
