@@ -38,9 +38,7 @@ contextBridge.exposeInMainWorld('TonaloNative', {
     },
     // Plugin im Ordner des Stream Deck: { available, installed, current } und kopieren (true bei Erfolg)
     pluginStatus: () => ipcRenderer.invoke('sd-plugin-status'),
-    pluginInstall: () => ipcRenderer.invoke('sd-plugin-install'),
-    enabled: () => ipcRenderer.invoke('sd-get'),
-    setEnabled: (on) => ipcRenderer.invoke('sd-set', !!on)
+    pluginInstall: () => ipcRenderer.invoke('sd-plugin-install')
   },
   updates: {
     ready: () => ipcRenderer.send('upd-ready'),

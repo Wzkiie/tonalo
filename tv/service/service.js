@@ -502,6 +502,17 @@ service.register('dj', function (msg) {
   } catch (e) { fail('network'); }
 });
 
+// Am PC: Anbieter, Modell und Schlüssel hier eintragen statt am iPhone. Der Schlüssel geht nur an den Hauptprozess, der ihn
+// verschlüsselt ablegt; die Oberfläche bekommt ihn nie zurück (djPublic gibt nur Anbieter, Modell und Adresse her).
+service.register('djSetup', function (msg) {
+  function fail(text) { msg.respond({ returnValue: false, errorText: text }); }
+  if (!djStore() || !tv.account) return fail('notReady');
+  var cfg = djClean(msg.payload);
+  if (!cfg) return fail('input');
+  djSave(cfg, false);
+  msg.respond({ returnValue: true });
+});
+
 // Von diesem Gerät entfernen (Einstellungen, oder alle iPhones getrennt)
 service.register('djClear', function (msg) {
   // Ein anderes Konto als das laufende wird entfernt (am PC liegt seine Einrichtung im Hauptprozess)

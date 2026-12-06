@@ -171,6 +171,7 @@ var Desktop = (function () {
         var on = !s.starred;
         API.star('song', s.id, on).then(function () {
           Player.setStarred(s, on);
+          UI.setHeart(s.id, on);
           U.toast(on ? T('Zu Favoriten hinzugefügt') : T('Aus Favoriten entfernt'));
         }).catch(App.error);
         break;
@@ -202,46 +203,187 @@ var Desktop = (function () {
     ['track', 'state', 'volume', 'mode'].forEach(function (evt) { Player.on(evt, sdState); });
     ['track', 'state'].forEach(function (evt) { Book.on(evt, sdState); });
   }
+  // Der Kanal fürs Plugin läuft immer. Hier nur: ist das Stream Deck da, und ist das Plugin installiert?
+  function pluginAsk(st, remember) {
+    if (UI.modalOpen()) return;
+    UI.modal(null, [
+      { icon: 'play', label: T('Jetzt installieren'), action: pluginInstall },
+      { icon: 'close', label: remember ? T('Nicht mehr fragen') : T('Später'), action: function () { if (remember) U.store.set('sdAsked', 'never'); } }
+    ], { head: { title: st.installed ? T('Plugin aktualisieren') : T('Stream Deck gefunden'), sub: T('Tonalo kopiert das Plugin in den Ordner der Stream-Deck-Software. Danach startest du diese einmal neu.') } });
+  }
+  function pluginInstall() {
+    N.streamDeck.pluginInstall().then(function (ok) {
+      U.toast(ok ? T('Plugin installiert. Starte die Stream-Deck-Software neu.') : T('Das Plugin konnte nicht kopiert werden.'), ok ? 8000 : 5000);
+      U.store.set('sdAsked', 'never');
+    });
+  }
+  // Einmal fragen, wenn das Stream Deck da ist und das Plugin fehlt oder älter ist (nach "Nicht mehr fragen" nie wieder)
+  function pluginOffer() {
+    if (!N.streamDeck || U.store.get('sdAsked') === 'never') return;
+    N.streamDeck.pluginStatus().then(function (st) {
+      if (!st.available || st.current) return;
+      var tag = st.installed ? 'update:' + APP_VERSION : 'install';
+      if (U.store.get('sdAsked') === tag) return;
+      U.store.set('sdAsked', tag);
+      pluginAsk(st, true);
+    });
+  }
   function streamDeckSetting() {
-    var box = h('div.chips.nav-container'), installRow = h('div.settings-actions.nav-container');
-    function install() {
-      N.streamDeck.pluginInstall().then(function (ok) {
-        U.toast(ok ? T('Plugin installiert. Starte die Stream-Deck-Software neu.') : T('Das Plugin konnte nicht kopiert werden.'), ok ? 8000 : 5000);
-        pluginRow(false);
-      });
-    }
-    function ask(st) {
-      if (UI.modalOpen()) return;
-      UI.modal(null, [
-        { icon: 'play', label: T('Jetzt installieren'), action: install },
-        { icon: 'close', label: T('Später') }
-      ], { head: { title: st.installed ? T('Plugin aktualisieren') : T('Plugin installieren'), sub: T('Tonalo kopiert das Plugin in den Ordner der Stream-Deck-Software. Danach startest du diese einmal neu.') } });
-    }
-    // Nur wenn das Stream Deck hier installiert ist und das Plugin fehlt oder älter ist; beim Einschalten fragt Tonalo gleich
-    function pluginRow(offer) {
+    var actions = h('div.settings-actions.nav-container'), label = h('div.setting-label');
+    function fill() {
       N.streamDeck.pluginStatus().then(function (st) {
-        installRow.innerHTML = '';
-        if (!st.available || st.current) return;
-        installRow.appendChild(UI.button(st.installed ? T('Plugin aktualisieren') : T('Plugin installieren'), function () { ask(st); }, 'outline', 'play'));
-        if (offer) ask(st);
+        actions.innerHTML = '';
+        label.textContent = !st.available ? T('Stream Deck nicht gefunden') : st.current ? T('Plugin ist installiert') : st.installed ? T('Plugin ist veraltet') : T('Plugin nicht installiert');
+        if (st.available && !st.current) actions.appendChild(UI.button(st.installed ? T('Plugin aktualisieren') : T('Plugin installieren'), function () { pluginAsk(st, false); }, 'outline', 'play'));
       });
     }
-    function chips(on) {
-      box.innerHTML = '';
-      [[true, T('An')], [false, T('Aus')]].forEach(function (v) {
-        box.appendChild(UI.chip(v[1], function () {
-          N.streamDeck.setEnabled(v[0]).then(function (now) { chips(now); sdState(); pluginRow(now); });
-        }, on === v[0]));
-      });
-    }
-    N.streamDeck.enabled().then(chips);
-    pluginRow(false);
+    fill();
     var frag = document.createDocumentFragment();
     frag.appendChild(h('div.settings-section', { text: 'Stream Deck' }));
-    frag.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Stream-Deck-Plugin zulassen') }),
-      h('div.setting-desc', { text: T('Aus: Tonalo öffnet nichts. An: das Plugin auf diesem PC kann Play/Pause, Herz, DJ und Mix auslösen und sieht, was läuft. Nur dieser PC, mit Schlüssel.') })), box));
-    frag.appendChild(installRow);
+    frag.appendChild(h('div.setting', null, h('div', null, label,
+      h('div.setting-desc', { text: T('Das Plugin für das Stream Deck kann Play/Pause, Herz, DJ und Mix auslösen und sieht, was läuft. Es spricht nur mit Tonalo auf diesem PC, mit Schlüssel.') }))));
+    frag.appendChild(actions);
     return frag;
+  }
+
+  // ---------------- DJ am PC und Mac: ein eigenes Fenster über der Player-Leiste statt der TV-Liste (wie das Blatt am iPhone)
+  var djp = null, djpTimer = 0;
+  var MOODS = [
+    ['Mehr davon', 'plus', null], ['Etwas anderes', 'shuffle', null],
+    ['Ruhiger', 'moon', 'calmer, quieter songs'], ['Mehr Energie', 'bars', 'more energy, faster and louder songs'],
+    ['Älter', 'clock', 'older songs, from earlier decades'], ['Neuer', 'clock', 'newer, more recent songs'],
+    ['Nur Favoriten', 'heart', 'only songs marked fav']
+  ];
+  function djpClose() {
+    if (!djp) return;
+    clearInterval(djpTimer);
+    document.removeEventListener('mousedown', djpOutside, true);
+    document.removeEventListener('keydown', djpKey, true);
+    djp.parentNode && djp.parentNode.removeChild(djp);
+    djp = null;
+  }
+  function djpOutside(e) {
+    if (djp && !djp.contains(e.target) && !(e.target.closest && e.target.closest('#mp-dj, #modal-layer'))) djpClose();
+  }
+  function djpKey(e) {
+    if (e.key === 'Escape' && !UI.modalOpen()) { e.preventDefault(); e.stopPropagation(); djpClose(); }
+  }
+  function djPanel() {
+    if (djp) { djpClose(); return; }
+    djp = h('div#dj-panel');
+    var title = h('div.djp-title'), busyTag = h('span.djp-busy', { text: T('wählt aus …') });
+    var next = h('div.djp-next');
+    var chips = h('div.djp-chips');
+    var wish = h('input.djp-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Ein Wunsch, z. B. ruhig für den Abend') });
+    var send = h('button.djp-send', { title: T('Wunsch senden') }, UI.icon('play'));
+    var hint = h('div.djp-hint');
+    var stop = h('button.djp-stop', { text: T('DJ beenden'), onclick: function () { DJ.stop(); U.toast(T('DJ beendet – die Warteschlange bleibt')); djpClose(); } });
+    var shown = '';
+    function ask(kind, text) { if (DJ.busy()) return; DJ.change(kind, text); update(); }
+    MOODS.forEach(function (m) {
+      chips.appendChild(h('button.djp-chip', { onclick: function () { ask(m[2] ? 'wish' : (m[0] === 'Mehr davon' ? 'more' : 'mood'), m[2]); } }, UI.icon(m[1]), h('span', { text: T(m[0]) })));
+    });
+    function sendWish() {
+      var v = wish.value.trim();
+      if (!v || DJ.busy()) return;
+      wish.value = '';
+      ask('wish', v);
+    }
+    send.addEventListener('click', sendWish);
+    wish.addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); e.stopPropagation(); sendWish(); } });
+    djp.appendChild(h('div.djp-head', null, UI.icon('dj'), h('span.djp-name', { text: 'DJ' }), busyTag,
+      h('button.djp-close', { title: T('Schließen'), onclick: djpClose }, UI.icon('close'))));
+    djp.appendChild(title);
+    djp.appendChild(next);
+    djp.appendChild(h('div.djp-label', { text: T('DJ steuern') }));
+    djp.appendChild(chips);
+    djp.appendChild(h('div.djp-wish', null, wish, send));
+    djp.appendChild(hint);
+    djp.appendChild(stop);
+    document.body.appendChild(djp);
+    function update() {
+      if (!djp) return;
+      if (!DJ.playing() && !DJ.busy()) { djpClose(); return; }
+      var busy = DJ.busy(), info = DJ.info();
+      title.textContent = DJ.line() || T('Sets aus deiner Bibliothek');
+      busyTag.style.display = busy ? '' : 'none';
+      djp.classList.toggle('busy', busy);
+      send.disabled = busy;
+      hint.textContent = T('Ersetzt die Songs nach dem aktuellen. Wünsche gehen an {host}.', { host: (info && info.host) || DJ.providerName() });
+      var q = Player.queue(), i = Player.index(), list = q.slice(i + 1, i + 9);
+      var key = list.map(function (s) { return s.id; }).join(',');
+      if (key !== shown) {
+        shown = key;
+        next.innerHTML = '';
+        if (list.length) {
+          next.appendChild(h('div.djp-label', { text: T('Als Nächstes') }));
+          var row = h('div.djp-row');
+          list.forEach(function (s) {
+            row.appendChild(h('div.djp-song', null, UI.cover(s.coverArt || s.albumId, 200, 'tiny'),
+              h('div.djp-st.ellipsis', { text: s.title || '' }), h('div.djp-sa.ellipsis', { text: s.artist || '' })));
+          });
+          next.appendChild(row);
+        }
+      }
+    }
+    update();
+    djpTimer = setInterval(update, 500);
+    document.addEventListener('mousedown', djpOutside, true);
+    document.addEventListener('keydown', djpKey, true);
+  }
+  // Der DJ-Knopf unten in der Player-Leiste: immer da, sobald ein KI-Schlüssel hinterlegt ist
+  function djBarClick() {
+    if (DJ.playing()) { djPanel(); return; }
+    DJ.start().then(function (ok) { if (ok) djPanel(); });
+  }
+  function djBarState() {
+    var b = U.$('#mp-dj');
+    if (!b) return;
+    b.classList.toggle('hidden', !DJ.ready());
+    b.classList.toggle('on', DJ.playing());
+    b.classList.toggle('dj-busy', DJ.busy());
+  }
+
+  // ---------------- DJ: Anbieter, Modell und Schlüssel am PC eintragen. Der Schlüssel geht sofort an den Hauptprozess und wird
+  // hier aus dem Feld gelöscht; die Oberfläche liest ihn nie zurück.
+  function djSetup() {
+    var PROV = [['anthropic', 'Anthropic (Claude)'], ['gemini', 'Google Gemini'], ['ollamaCloud', 'Ollama Cloud'], ['ollama', T('Ollama (eigener Rechner)')]];
+    var HINT = { anthropic: 'claude-haiku-5-5', gemini: 'gemini-2.5-flash', ollamaCloud: 'gpt-oss:120b', ollama: 'llama3.1' };
+    var prov = (DJ.info() && DJ.info().provider) || 'anthropic';
+    var m = UI.modal(null, [{ label: T('Abbrechen'), icon: 'prev' }], { head: { title: T('KI für den DJ'), sub: T('Der Schlüssel wird auf diesem PC verschlüsselt gespeichert und geht nur an den Anbieter.') } });
+    var chips = h('div.chips.nav-container');
+    var model = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Modell') });
+    var key = h('input.modal-input.focusable', { type: 'password', autocomplete: 'off', placeholder: T('API-Schlüssel') });
+    var addr = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Adresse des Ollama-Servers') });
+    function fill() {
+      chips.innerHTML = '';
+      PROV.forEach(function (p) {
+        chips.appendChild(UI.chip(p[1], function () { prov = p[0]; fill(); }, prov === p[0]));
+      });
+      model.placeholder = T('Modell') + ' (' + HINT[prov] + ')';
+      key.style.display = prov === 'ollama' ? 'none' : '';
+      addr.style.display = prov === 'ollama' ? '' : 'none';
+    }
+    fill();
+    function save() {
+      var cfg = { provider: prov, model: model.value.trim() || HINT[prov] };
+      if (prov === 'ollama') cfg.address = addr.value.trim(); else cfg.key = key.value.trim();
+      if (prov === 'ollama' ? !cfg.address : !cfg.key) return;
+      key.value = '';
+      DJ.configure(cfg).then(function () {
+        m.close();
+        U.toast(T('DJ eingerichtet.'));
+        App.reload();
+      }, function () { U.toast(T('Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.'), 6000); });
+    }
+    [model, key, addr].forEach(function (i) {
+      i.addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); e.stopPropagation(); save(); } });
+    });
+    var ok = h('button.modal-item.focusable', { onclick: save }, UI.icon('play'), h('span', { text: T('Speichern') }));
+    var list = U.$('.modal-list', m.box);
+    list.insertBefore(ok, list.firstChild);
+    list.insertBefore(h('div', null, chips, model, key, addr), ok);
+    Nav.focus(model, { noInputFocus: true });
   }
 
   // ---------------- Updates: kommen als neues Release auf GitHub, geladen und installiert wird in der App
@@ -579,8 +721,13 @@ var Desktop = (function () {
     U.$('#main').appendChild(linkbar);
     mini = volumeControl(false);
     U.$('.mp-right').insertBefore(mini, U.$('.mp-right').firstChild);
+    var djBtn = h('button#mp-dj.mp-btn.focusable.nav-fallback.hidden', { title: 'DJ', onclick: djBarClick }, UI.icon('dj'));
+    U.$('.mp-right').insertBefore(djBtn, U.$('#mp-lyrics'));
+    ['mode', 'track', 'state'].forEach(function (evt) { Player.on(evt, djBarState); });
+    djBarState();
     ['track', 'state'].forEach(function (evt) { Player.on(evt, function () { media(); mediaState(); transportState(); }); Book.on(evt, function () { media(); mediaState(); transportState(); }); });
     N.updates.ready();
+    setTimeout(pluginOffer, 5000);
   });
 
   // ---------------- Unten: welche iPhones gerade verbunden sind
@@ -601,5 +748,5 @@ var Desktop = (function () {
     // Auch die Adressen von Audiobookshelf: ihre Header bleiben, solange das Konto da ist
     keepHeaders: function (list) { var urls = []; list.forEach(function (a) { urls.push(a.url); if (a.alt) urls.push(a.alt); if (a.abs && a.abs.url) urls.push(a.abs.url); }); N.headers.keepOnly(urls); },
     headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, checkRoute: checkRoute,
-    updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, volume: function () { return volumeControl(true); }, linked: linked };
+    updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked };
 })();

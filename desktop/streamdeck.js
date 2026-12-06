@@ -1,4 +1,4 @@
-// Lokale Schnittstelle fürs Stream-Deck-Plugin (streamdeck/). Standardmäßig aus, in den Einstellungen einschaltbar.
+// Lokale Schnittstelle fürs Stream-Deck-Plugin (streamdeck/). Läuft immer, aber nur auf diesem Computer.
 // Sie lauscht nur auf 127.0.0.1, verlangt einen Schlüssel und weist Anfragen aus Browsern ab (kein Origin-Header,
 // Host muss stimmen). Das Plugin liest Port und Schlüssel aus streamdeck.json im Datenordner dieses Benutzers.
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path');
@@ -17,7 +17,7 @@ function setupStreamDeck(getWin, fromUs, ipcMain) {
   let coverUrl = '', coverSeq = 0;
 
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (_) { /* erster Start */ }
-  cfg.enabled = cfg.enabled === true;
+  cfg.enabled = true; // immer an: nur 127.0.0.1, nur mit Schlüssel
   if (typeof cfg.token !== 'string' || cfg.token.length < 32) cfg.token = crypto.randomBytes(32).toString('hex');
   function save() { try { fs.writeFileSync(file, JSON.stringify(cfg), { mode: 0o600 }); } catch (_) { /* Plugin findet dann nichts und bleibt grau */ } }
 
@@ -186,15 +186,6 @@ function setupStreamDeck(getWin, fromUs, ipcMain) {
   }
   ipcMain.handle('sd-plugin-status', (e) => (fromUs(e) ? pluginStatus() : { available: false, installed: false, current: false }));
   ipcMain.handle('sd-plugin-install', (e) => (fromUs(e) ? pluginInstall() : false));
-
-  ipcMain.handle('sd-get', (e) => (fromUs(e) ? cfg.enabled : false));
-  ipcMain.handle('sd-set', async (e, on) => {
-    if (!fromUs(e)) return false;
-    cfg.enabled = on === true;
-    if (cfg.enabled) await start(); else stop();
-    save();
-    return cfg.enabled;
-  });
 
   if (cfg.enabled) start(); else { cfg.port = 0; save(); }
   app.on('before-quit', () => { if (server) { cfg.port = 0; save(); } });

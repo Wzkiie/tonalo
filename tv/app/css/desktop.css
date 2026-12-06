@@ -88,3 +88,48 @@ html.desktop.remote .mp-volbox, html.desktop.remote .np-volume { display: none; 
 .hdr-body .hdr-row input { flex: 1 1 0; min-width: 0; height: 60px; padding: 0 12px; font-size: 19px; border-radius: 6px; background: #fff; color: #000; }
 .hdr-body .hdr-row input.hdr-name { flex-grow: 1.4; }
 .hdr-body .msg { margin-top: 12px; min-height: 26px; font-size: 19px; }
+
+/* Herz in den Songlisten: ein Klick nimmt den Song aus den Favoriten, beim Überfahren erscheint ein leeres Herz zum Hinzufügen */
+html.desktop .t-heart.click { cursor: pointer; align-items: center; }
+html.desktop .t-heart .off { opacity: 0; }
+html.desktop .track:hover .t-heart .off { opacity: .4; }
+html.desktop .t-heart.click:hover .ic { opacity: 1; transform: scale(1.15); }
+
+/* DJ am PC und Mac: Fenster über der Player-Leiste (wie das Blatt am iPhone) und der Knopf in der Leiste */
+html.desktop #mp-dj { color: var(--sub); }
+html.desktop #mp-dj.on { color: var(--accent); }
+html.desktop #mp-dj.dj-busy .ic { animation: dj-pulse 1.2s ease-in-out infinite; }
+#dj-panel { position: fixed; right: 28px; bottom: calc(var(--mini) + 16px); width: 700px; max-height: calc(100vh - var(--mini) - 56px); overflow-y: auto; z-index: 60;
+  background: linear-gradient(180deg, #232a38 0, var(--elev) 220px); border: 1px solid rgba(255, 255, 255, .08); border-radius: 22px; padding: 30px 34px 26px;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .65); animation: djp-in .18s ease-out; }
+@keyframes djp-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+#dj-panel .djp-head { display: flex; align-items: center; gap: 12px; color: var(--accent); font-size: 20px; font-weight: 800; letter-spacing: 2px; }
+#dj-panel .djp-head .ic { width: 26px; height: 26px; }
+#dj-panel .djp-busy { font-size: 17px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; animation: dj-pulse 1.2s ease-in-out infinite; }
+#dj-panel .djp-close { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; color: var(--sub); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#dj-panel .djp-close:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+#dj-panel .djp-close .ic { width: 22px; height: 22px; }
+#dj-panel .djp-title { margin-top: 12px; font-size: 38px; font-weight: 800; line-height: 1.15; }
+#dj-panel .djp-label { margin: 26px 0 12px; font-size: 18px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--sub); }
+#dj-panel .djp-row { display: flex; gap: 18px; overflow-x: auto; padding-bottom: 6px; }
+#dj-panel.busy .djp-row { opacity: .35; }
+#dj-panel .djp-song { width: 120px; flex: none; }
+#dj-panel .djp-song .cover { width: 120px; height: 120px; border-radius: 8px; }
+#dj-panel .djp-st { margin-top: 8px; font-size: 18px; font-weight: 700; }
+#dj-panel .djp-sa { font-size: 16px; color: var(--sub); }
+#dj-panel .djp-chips { display: flex; flex-wrap: wrap; gap: 12px; }
+#dj-panel .djp-chip { display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
+#dj-panel .djp-chip .ic { width: 22px; height: 22px; }
+#dj-panel .djp-chip:hover { background: rgba(255, 255, 255, .2); }
+#dj-panel.busy .djp-chip { opacity: .45; pointer-events: none; }
+#dj-panel .djp-wish { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 8px 8px 8px 24px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+#dj-panel .djp-input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: #fff; font-size: 21px; }
+#dj-panel .djp-input::placeholder { color: var(--dim); }
+#dj-panel .djp-send { width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--accent); color: #000; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#dj-panel .djp-send:disabled { opacity: .4; cursor: default; }
+#dj-panel .djp-send .ic { width: 22px; height: 22px; }
+#dj-panel .djp-hint { margin-top: 12px; font-size: 16px; color: var(--dim); }
+#dj-panel .djp-stop { display: block; width: 100%; margin-top: 18px; padding: 10px; font-size: 19px; font-weight: 700; color: var(--sub); cursor: pointer; border-radius: 12px; }
+#dj-panel .djp-stop:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+#dj-panel .djp-row::-webkit-scrollbar { height: 0; }
+#dj-panel .djp-stop { text-align: center; }

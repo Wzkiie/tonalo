@@ -316,15 +316,50 @@ var UI = (function () {
           )
         ),
         opts.showAlbum ? h('span.t-album.ellipsis', { text: s.album || '' }) : null,
-        h('span.t-heart', null, s.starred ? icon('heartFill') : null),
+        h('span.t-heart', null, heartIcon(s.starred)),
         h('span.t-dur', { text: U.fmtTime(s.duration) })
       );
       row.addEventListener('options', openMenu);
+      // Am PC: ein Klick auf das Herz nimmt den Song aus den Favoriten oder fügt ihn hinzu, ohne ihn abzuspielen
+      if (U.desktop) {
+        var heart = U.$('.t-heart', row);
+        heart.classList.add('click');
+        heart.addEventListener('click', function (e) { e.stopPropagation(); toggleSong(s); });
+      }
       var more = h('button.t-more.focusable', { onclick: openMenu }, icon('more'));
       list.appendChild(h('div.track-row', null, row, more));
     });
     if (!songs.length) list.appendChild(h('div.empty', { text: T('Keine Songs.') }));
     return list;
+  }
+
+  // Herz in der Liste: gefüllt = Favorit. Am PC steht beim Überfahren ein leeres Herz zum Anklicken da.
+  function heartIcon(starred) {
+    if (starred) return icon('heartFill');
+    if (!U.desktop) return null;
+    var e = icon('heart');
+    e.classList.add('off');
+    return e;
+  }
+  // Alle Zeilen dieses Songs auf einmal aktualisieren, damit man nicht zurück und neu hinein muss
+  function setHeart(id, on) {
+    U.$$('.track').forEach(function (el) {
+      if (el.dataset.id !== id) return;
+      var box = U.$('.t-heart', el);
+      if (!box) return;
+      box.innerHTML = '';
+      var n = heartIcon(on);
+      if (n) box.appendChild(n);
+    });
+  }
+  function toggleSong(s) {
+    var on = !s.starred;
+    API.star('song', s.id, on).then(function () {
+      s.starred = on ? new Date().toISOString() : undefined;
+      Player.setStarred(s, on);
+      setHeart(s.id, on);
+      U.toast(on ? T('Zu Favoriten hinzugefügt') : T('Aus Favoriten entfernt'));
+    }).catch(App.error);
   }
 
   function refreshPlaying() {
@@ -430,7 +465,7 @@ var UI = (function () {
   return {
     icon: icon, cover: cover, coverColor: coverColor, heroBg: heroBg, rgb: rgb,
     card: card, albumCard: albumCard, artistCard: artistCard, playlistCard: playlistCard, Pins: Pins, shortcut: shortcut,
-    row: row, grid: grid, staticGrid: staticGrid, trackList: trackList, refreshPlaying: refreshPlaying,
+    row: row, grid: grid, staticGrid: staticGrid, trackList: trackList, refreshPlaying: refreshPlaying, setHeart: setHeart, toggleSong: toggleSong,
     button: button, chip: chip, iconBtn: iconBtn, playBig: playBig, setIcon: setIcon, header: header, loading: loading,
     modal: modal, closeModal: closeModal, modalOpen: modalOpen, confirm: confirm, prompt: prompt,
     radioArt: radioArt, radioCard: radioCard, stationCard: stationCard, smartRadioCards: smartRadioCards, radioGenres: radioGenres
@@ -449,7 +484,7 @@ var Menus = (function () {
       action: function () {
         API.star(type, obj.id, on).then(function () {
           obj.starred = on ? new Date().toISOString() : undefined;
-          if (type === 'song') Player.setStarred(obj, on);
+          if (type === 'song') { Player.setStarred(obj, on); UI.setHeart(obj.id, on); }
           U.toast(on ? T('Zu Favoriten hinzugefügt') : T('Aus Favoriten entfernt'));
           if (onDone) onDone();
         }).catch(App.error);

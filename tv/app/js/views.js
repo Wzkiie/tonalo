@@ -547,7 +547,7 @@ var Views = (function () {
       var s = Player.current(); if (s) Menus.song(s);
     }, T('Mehr'));
     // Der DJ, nur wenn er eingerichtet ist: läuft etwas anderes, übernimmt er ab dem laufenden Song – läuft er selbst, lässt er sich lenken
-    var btnDJ = DJ.ready() ? UI.iconBtn('dj', function () { if (DJ.playing()) djMenu(); else DJ.takeOver(); }, 'DJ', 'dj-btn') : null;
+    var btnDJ = DJ.ready() ? UI.iconBtn('dj', function () { if (DJ.playing()) { if (U.desktop) Desktop.djPanel(); else djMenu(); } else DJ.takeOver(); }, 'DJ', 'dj-btn') : null;
     var btnSleep = UI.iconBtn('moon', sleepMenu, T('Sleep-Timer'));
     var sleepLabel = h('span.np-sleep-left');
     btnSleep.appendChild(sleepLabel);
@@ -991,6 +991,7 @@ var Views = (function () {
         h('div.setting-label', { text: DJ.providerName() + ' · ' + dj.model }),
         h('div.setting-desc', { text: T('Vom iPhone übernommen. Ein KI-Modell stellt Sets aus deiner Bibliothek zusammen. Dafür gehen Titel, Künstler, Album, Genre, Jahr und das Herz von etwa 150 Songs an {host} – nie deine Serveradresse oder deine Anmeldung. Der Schlüssel liegt auf diesem Gerät und geht nur dorthin.', { host: dj.host }) }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
+        U.desktop ? UI.button(T('KI-Schlüssel ändern'), Desktop.djSetup, 'primary', 'edit') : null,
         UI.button(T('DJ von diesem Gerät entfernen'), function () {
           UI.confirm(T('DJ und Schlüssel von diesem Gerät entfernen?'), T('Entfernen'), function () { DJ.forget(); App.reload(); }, 'trash');
         }, 'outline', 'close')));
@@ -998,6 +999,7 @@ var Views = (function () {
       el.appendChild(h('div.setting', null, h('div', null,
         h('div.setting-label', { text: T('Nicht eingerichtet') }),
         h('div.setting-desc', { text: T('Der DJ stellt Sets aus deiner Bibliothek zusammen. Richte ihn in Tonalo auf dem iPhone ein und schalte dort „Auf gekoppelten Geräten nutzen“ ein – dann ist er auch hier da.') }))));
+      if (U.desktop && DJ.canConfigure()) el.appendChild(h('div.settings-actions.nav-container', null, UI.button(T('KI-Schlüssel eintragen'), Desktop.djSetup, 'primary', 'edit')));
     }
 
     el.appendChild(h('div.settings-section', { text: T('iPhone') }));

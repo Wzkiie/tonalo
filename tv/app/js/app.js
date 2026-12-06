@@ -724,6 +724,7 @@ var App = (function () {
       var on = !s.starred;
       API.star('song', s.id, on).then(function () {
         Player.setStarred(s, on);
+        UI.setHeart(s.id, on);
         U.toast(on ? T('Zu Favoriten hinzugefügt') : T('Aus Favoriten entfernt'));
       }).catch(error);
     });

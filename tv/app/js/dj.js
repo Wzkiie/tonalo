@@ -280,6 +280,11 @@ var DJ = (function () {
     }, function () { busy = false; Player.touch(); });
   }
 
+  // Am PC: Anbieter, Modell und Schlüssel (oder Ollama-Adresse) direkt eintragen. Der Dienst prüft sie und legt sie ab.
+  function configure(cfg) {
+    return call('djSetup', cfg).then(function () { return true; });
+  }
+
   // Von diesem Gerät entfernen: der Dienst vergisst Anbieter und Schlüssel
   function forget() {
     stop();
@@ -295,8 +300,9 @@ var DJ = (function () {
 
   return {
     dropAccount: dropAccount, ready: ready, playing: playing, setInfo: setInfo, start: start, takeOver: takeOver, change: change, stop: stop,
-    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget,
+    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget, configure: configure,
     info: function () { return info; },
+    canConfigure: available,
     providerName: function () { return info ? NAMES[info.provider] || info.provider : ''; },
     line: function () { return line; },
     busy: function () { return busy; }
