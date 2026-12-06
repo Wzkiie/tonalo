@@ -1083,9 +1083,10 @@ var Player = (function () {
       if (audio.currentTime > 1 && current()) playedId = current().id;
       maybeCrossfade();
       var s = current(), d = duration(), p = position();
-      if (s && !scrobbled && settings().scrobble && d && (p > d / 2 || p > 240)) {
-        scrobbled = true;
-        API.scrobble(s.id, true);
+      if (s && !scrobbled && d && (p > d / 2 || p > 240)) {
+        scrobbled = true; // also the point where a listen counts for the year log, scrobbling or not
+        emit('listen', s);
+        if (settings().scrobble) API.scrobble(s.id, true);
       }
       if (Math.floor(p) % 5 === 0) persist();
     });

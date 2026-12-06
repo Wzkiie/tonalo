@@ -114,6 +114,7 @@ The same app as on the TV, made for mouse and keyboard: the same screens and fea
 - **Audiobookshelf** works like on the TV, and custom headers entered for that server are used for it too
 - **Updates install from inside the app**: Tonalo checks GitHub for a new release on start, asks, downloads it and restarts. Settings → Updates checks by hand
 - **Play/pause from the taskbar (Windows) and the Dock menu (Mac)**: hover over the Tonalo icon in the taskbar for previous, play/pause and next; on the Mac the same controls sit in the Dock icon's menu
+- **Your year in music (PC and Mac)**: Tonalo keeps a listening log on this computer (a song counts after half its length or four minutes) and tells your year as a story with your minutes, top song, artists, albums, genre and busiest month, plus a button to save your top songs as a playlist. It appears on Start in December and January and always under Settings; the log never leaves the computer
 - **Stream Deck plugin**: keys for play/pause with the cover, favorite, DJ, random mix, your radio, shuffle / Smart Shuffle, next, previous, and a volume dial. Tonalo offers to install it when it finds the Stream Deck software (or under Settings → Stream Deck); see [streamdeck/README.md](streamdeck/README.md)
 
 ### Installing on Windows

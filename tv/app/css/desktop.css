@@ -133,3 +133,35 @@ html.desktop #mp-dj.dj-busy .ic { animation: dj-pulse 1.2s ease-in-out infinite;
 #dj-panel .djp-stop:hover { color: #fff; background: rgba(255, 255, 255, .06); }
 #dj-panel .djp-row::-webkit-scrollbar { height: 0; }
 #dj-panel .djp-stop { text-align: center; }
+
+/* Dein Musikjahr: Story im Vollbild */
+#yl-layer { position: fixed; inset: 0; z-index: 90; color: #fff; overflow: hidden; background: #121214; animation: djp-in .2s ease-out; }
+#yl-layer::before { content: ''; position: absolute; inset: -20%; background: radial-gradient(40% 35% at 20% 15%, var(--g1), transparent 70%), radial-gradient(45% 40% at 85% 85%, var(--g2), transparent 70%), radial-gradient(30% 30% at 80% 20%, var(--g3), transparent 70%); opacity: .75; filter: blur(30px); transition: background .4s; }
+#yl-layer .yl-stage { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 120px 40px 60px; pointer-events: none; }
+#yl-layer .yl-stage button { pointer-events: auto; }
+#yl-layer .yl-card { width: 860px; max-width: 100%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 22px; animation: djp-in .3s ease-out; }
+#yl-layer .yl-big { font-size: 100px; font-weight: 900; line-height: 1.05; letter-spacing: -1px; word-break: break-word; }
+#yl-layer .yl-small { font-size: 32px; font-weight: 700; opacity: .85; }
+#yl-layer .yl-hero { width: 300px; height: 300px; border-radius: 14px; object-fit: cover; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+#yl-layer .yl-list { list-style: none; margin: 8px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 14px; text-align: left; counter-reset: yl; }
+#yl-layer .yl-list li { display: flex; align-items: center; gap: 18px; counter-increment: yl; background: rgba(0, 0, 0, .28); border-radius: 14px; padding: 12px 18px; }
+#yl-layer .yl-list li::before { content: counter(yl); font-size: 30px; font-weight: 900; width: 34px; text-align: center; opacity: .8; }
+#yl-layer .yl-cover { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255, 255, 255, .1); }
+#yl-layer .yl-li { flex: 1; min-width: 0; }
+#yl-layer .yl-name { font-size: 32px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#yl-layer .yl-sub { font-size: 24px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#yl-layer .yl-n { font-size: 28px; font-weight: 800; opacity: .9; }
+#yl-layer .yl-actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
+#yl-layer .yl-btn { padding: 16px 30px; border-radius: 999px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 22px; font-weight: 800; cursor: pointer; }
+#yl-layer .yl-btn.primary { background: #fff; color: #000; }
+#yl-layer .yl-btn:hover { filter: brightness(1.15); }
+#yl-layer .yl-dots { position: absolute; top: 62px; left: 40px; right: 100px; display: flex; gap: 6px; z-index: 3; }
+#yl-layer .yl-dot { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+#yl-layer .yl-dot.on { background: #fff; }
+#yl-layer .yl-close { position: absolute; top: 50px; right: 24px; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer; z-index: 3; }
+#yl-layer .yl-close:hover { background: rgba(255, 255, 255, .18); }
+#yl-layer .yl-close .ic { width: 24px; height: 24px; }
+#yl-layer .yl-zone { position: absolute; top: 110px; bottom: 0; width: 35%; z-index: 2; cursor: pointer; }
+#yl-layer .yl-zone.left { left: 0; }
+#yl-layer .yl-zone.right { right: 0; }
+@media (prefers-reduced-motion: reduce) { #yl-layer, #yl-layer .yl-card { animation: none; } }

@@ -76,6 +76,8 @@ var Views = (function () {
         if (DJ.playing() && !Player.paused()) { App.go('nowplaying'); return; }
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });
       } }));
+      var yr = U.desktop ? YearLog.season() : 0;
+      if (yr) tiles.splice(DJ.ready() ? 1 : 0, 0, UI.shortcut({ art: { cls: 'mix', icon: 'sparkle' }, label: T('Dein Musikjahr {year}', { year: yr }), onClick: function () { YearLog.open(yr); } }));
       var cur = Player.current();
       if (cur) tiles.push(UI.shortcut({ coverId: cur.coverArt || cur.albumId, label: T('Weiterhören: {title}', { title: cur.title }), onClick: function () { Player.play(); App.go('nowplaying'); } }));
       recent.slice(0, 8 - tiles.length - (ABS.connected() ? 1 : 0)).forEach(function (a) {
@@ -1034,6 +1036,12 @@ var Views = (function () {
     }
 
     if (U.desktop) {
+      el.appendChild(h('div.settings-section', { text: T('Dein Musikjahr') }));
+      el.appendChild(h('div.setting', null, h('div', null,
+        h('div.setting-label', { text: T('{n} Songs in diesem Jahr', { n: YearLog.count(new Date().getFullYear()) }) }),
+        h('div.setting-desc', { text: T('Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.') }))));
+      el.appendChild(h('div.settings-actions.nav-container', null,
+        UI.button(T('Dein Musikjahr ansehen'), function () { YearLog.open(); }, 'primary', 'play')));
       el.appendChild(Desktop.streamDeckSetting());
       el.appendChild(h('div.settings-section', { text: T('Tastatur') }));
       el.appendChild(h('div.keys', { html:
