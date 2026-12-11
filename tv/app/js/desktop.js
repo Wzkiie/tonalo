@@ -355,7 +355,31 @@ var Desktop = (function () {
     var model = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Modell') });
     var key = h('input.modal-input.focusable', { type: 'password', autocomplete: 'off', placeholder: T('API-Schlüssel') });
     var addr = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Adresse des Ollama-Servers') });
+    var status = h('div.setting-desc'), mlist = h('div.chips.nav-container'), names = [], seq = 0;
+    function drawModels() {
+      mlist.innerHTML = '';
+      names.forEach(function (n) {
+        mlist.appendChild(UI.chip(n, function () { model.value = n; drawModels(); }, model.value.trim() === n));
+      });
+    }
+    // Fragt den Anbieter, welche Modelle er mit diesem Schlüssel (oder auf diesem Ollama-Server) anbietet
+    function load() {
+      var q = { provider: prov };
+      if (prov === 'ollama') q.address = addr.value.trim(); else q.key = key.value.trim();
+      if (!(prov === 'ollama' ? q.address : q.key)) return;
+      var mine = ++seq;
+      status.textContent = T('Modelle werden geladen …');
+      names = []; drawModels();
+      DJ.models(q).then(function (list) {
+        if (mine !== seq) return;
+        names = list;
+        status.textContent = list.length ? T('Wähle ein Modell:') : T('Keine Modelle gefunden.');
+        if (list.length && !model.value.trim()) model.value = list.indexOf(HINT[prov]) >= 0 ? HINT[prov] : list[0];
+        drawModels();
+      }, function (e) { if (mine === seq) status.textContent = e.message; });
+    }
     function fill() {
+      seq++; names = []; mlist.innerHTML = ''; status.textContent = '';
       chips.innerHTML = '';
       PROV.forEach(function (p) {
         chips.appendChild(UI.chip(p[1], function () { prov = p[0]; fill(); }, prov === p[0]));
@@ -376,13 +400,20 @@ var Desktop = (function () {
         App.reload();
       }, function () { U.toast(T('Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.'), 6000); });
     }
+    [key, addr].forEach(function (i) {
+      i.addEventListener('change', load);
+      i.addEventListener('paste', function () { setTimeout(load, 50); });
+    });
+    model.addEventListener('input', drawModels);
     [model, key, addr].forEach(function (i) {
       i.addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); e.stopPropagation(); save(); } });
     });
     var ok = h('button.modal-item.focusable', { onclick: save }, UI.icon('play'), h('span', { text: T('Speichern') }));
     var list = U.$('.modal-list', m.box);
     list.insertBefore(ok, list.firstChild);
-    list.insertBefore(h('div', null, chips, model, key, addr), ok);
+    var more = h('button.modal-item.focusable', { onclick: load }, UI.icon('refresh'), h('span', { text: T('Modelle laden') }));
+    list.insertBefore(h('div', null, chips, model, key, addr, status, mlist), ok);
+    list.insertBefore(more, ok);
     Nav.focus(model, { noInputFocus: true });
   }
 

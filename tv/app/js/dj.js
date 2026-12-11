@@ -52,6 +52,7 @@ var DJ = (function () {
     if (code === 'limit') return T('Der DJ macht kurz Pause – zu viele Anfragen in der letzten Stunde.');
     if (code === 'refused') return T('Der Anbieter hat diese Anfrage abgelehnt.');
     if (code === 'address') return T('Diese Adresse geht nicht. Außerhalb des Heimnetzes muss sie mit https beginnen.');
+    if (code === 'input') return T('Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.');
     if (code === 'library') return T('Keine Songs zum Auswählen gefunden.');
     if (code === 'answer') return T('Die Antwort des DJs war nicht brauchbar.');
     if (code.indexOf('status:') === 0) return T('Der Anbieter antwortete mit Fehler {n}.', { n: code.slice(7) });
@@ -285,6 +286,11 @@ var DJ = (function () {
     return call('djSetup', cfg).then(function () { return true; });
   }
 
+  // Am PC: welche Modelle der Anbieter mit diesem Schlüssel (oder auf diesem Ollama-Server) anbietet
+  function models(cfg) {
+    return call('djModels', cfg).then(function (r) { return Array.isArray(r.models) ? r.models : []; });
+  }
+
   // Von diesem Gerät entfernen: der Dienst vergisst Anbieter und Schlüssel
   function forget() {
     stop();
@@ -300,7 +306,7 @@ var DJ = (function () {
 
   return {
     dropAccount: dropAccount, ready: ready, playing: playing, setInfo: setInfo, start: start, takeOver: takeOver, change: change, stop: stop,
-    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget, configure: configure,
+    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget, configure: configure, models: models,
     info: function () { return info; },
     canConfigure: available,
     providerName: function () { return info ? NAMES[info.provider] || info.provider : ''; },

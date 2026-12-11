@@ -486,5 +486,9 @@ I18N.add('nl', {
   'Dein Musikjahr {year}': 'Jouw jaar in muziek {year}',
   '{n} Songs in diesem Jahr': '{n} nummers dit jaar',
   'Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.': 'Tonalo telt wat je hier luistert, alleen op deze computer. Een nummer telt na de helft of vier minuten.',
-  'Dein Musikjahr ansehen': 'Bekijk je jaar in muziek'
+  'Dein Musikjahr ansehen': 'Bekijk je jaar in muziek',
+  'Modelle werden geladen …': 'Modellen laden …',
+  'Wähle ein Modell:': 'Kies een model:',
+  'Keine Modelle gefunden.': 'Geen modellen gevonden.',
+  'Modelle laden': 'Modellen laden'
 });

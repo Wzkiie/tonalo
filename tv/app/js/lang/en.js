@@ -486,5 +486,9 @@ I18N.add('en', {
   'Dein Musikjahr {year}': 'Your year in music {year}',
   '{n} Songs in diesem Jahr': '{n} songs this year',
   'Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.': 'Tonalo counts what you play here, only on this computer. A song counts after half its length or four minutes.',
-  'Dein Musikjahr ansehen': 'See your year in music'
+  'Dein Musikjahr ansehen': 'See your year in music',
+  'Modelle werden geladen …': 'Loading models …',
+  'Wähle ein Modell:': 'Choose a model:',
+  'Keine Modelle gefunden.': 'No models found.',
+  'Modelle laden': 'Load models'
 });

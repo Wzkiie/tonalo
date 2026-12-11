@@ -486,5 +486,9 @@ I18N.add('it', {
   'Dein Musikjahr {year}': 'Il tuo anno in musica {year}',
   '{n} Songs in diesem Jahr': '{n} brani quest\'anno',
   'Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.': 'Tonalo conta ciò che ascolti qui, solo su questo computer. Un brano conta dopo metà durata o quattro minuti.',
-  'Dein Musikjahr ansehen': 'Guarda il tuo anno in musica'
+  'Dein Musikjahr ansehen': 'Guarda il tuo anno in musica',
+  'Modelle werden geladen …': 'Caricamento dei modelli …',
+  'Wähle ein Modell:': 'Scegli un modello:',
+  'Keine Modelle gefunden.': 'Nessun modello trovato.',
+  'Modelle laden': 'Carica i modelli'
 });

@@ -487,5 +487,9 @@ I18N.add('tr', {
   'Dein Musikjahr {year}': 'Müzikte yılın {year}',
   '{n} Songs in diesem Jahr': 'Bu yıl {n} şarkı',
   'Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.': 'Tonalo burada dinlediklerini yalnızca bu bilgisayarda sayar. Bir şarkı yarısından sonra ya da dört dakikada sayılır.',
-  'Dein Musikjahr ansehen': 'Müzikte yılını gör'
+  'Dein Musikjahr ansehen': 'Müzikte yılını gör',
+  'Modelle werden geladen …': 'Modeller yükleniyor …',
+  'Wähle ein Modell:': 'Bir model seç:',
+  'Keine Modelle gefunden.': 'Model bulunamadı.',
+  'Modelle laden': 'Modelleri yükle'
 });

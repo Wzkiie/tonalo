@@ -409,12 +409,12 @@ function djOllama(address) {
 
 // Eine Anfrage an den Anbieter. cb(fehler, status, text)
 function djPost(u, path, headers, body, cb) {
-  var data = Buffer.from(JSON.stringify(body), 'utf8'), done = false, req;
+  var data = body == null ? null : Buffer.from(JSON.stringify(body), 'utf8'), done = false, req; // ohne Inhalt: GET
   function end(err, status, text) { if (!done) { done = true; cb(err, status, text); } }
-  headers = Object.assign({ 'Content-Type': 'application/json', 'Content-Length': data.length, 'User-Agent': 'Tonalo' }, headers);
+  headers = Object.assign({ 'User-Agent': 'Tonalo' }, data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}, headers);
   try {
     req = (u.protocol === 'https:' ? https : http).request({
-      hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: path, method: 'POST', headers: headers
+      hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: path, method: data ? 'POST' : 'GET', headers: headers
     }, function (res) {
       var chunks = [], size = 0;
       res.on('data', function (c) { size += c.length; if (size > 2000000) { end('size'); req.abort(); } else chunks.push(c); });
@@ -424,8 +424,33 @@ function djPost(u, path, headers, body, cb) {
   } catch (e) { return end('header'); }
   req.setTimeout(120000, function () { end('timeout'); req.abort(); });
   req.on('error', function (e) { end(e && e.code ? String(e.code) : 'network'); });
-  req.write(data);
+  if (data) req.write(data);
   req.end();
+}
+
+// Welche Modelle der Anbieter mit diesem Schlüssel anbietet. cb(fehler, [namen]); fehler 'key' bei abgelehntem Schlüssel
+function djList(c, cb) {
+  var u, path, headers = {};
+  if (c.provider === 'anthropic') { u = new URL_('https://' + DJ_HOSTS.anthropic); path = '/v1/models?limit=100'; headers = { 'x-api-key': c.key, 'anthropic-version': '2026-10-21' }; }
+  else if (c.provider === 'gemini') { u = new URL_('https://' + DJ_HOSTS.gemini); path = '/v1beta/models?pageSize=200'; headers = { 'x-goog-api-key': c.key }; }
+  else {
+    u = c.provider === 'ollama' ? djOllama(c.address) : new URL_('https://' + DJ_HOSTS.ollamaCloud);
+    if (!u) return cb('address');
+    path = '/api/tags';
+    if (c.provider === 'ollamaCloud') headers = { Authorization: 'Bearer ' + c.key };
+  }
+  djPost(u, path, headers, null, function (err, status, text) {
+    if (err) return cb(err);
+    if (status === 401 || status === 403) return cb('key');
+    if (status !== 200) return cb('status:' + status);
+    var j; try { j = JSON.parse(text); } catch (e) { return cb('answer'); }
+    var raw = c.provider === 'anthropic' ? (j.data || []).map(function (m) { return m && m.id; })
+      : c.provider === 'gemini' ? (j.models || []).filter(function (m) { return m && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function (m) { return String(m.name || '').replace(/^models\//, ''); })
+      : (j.models || []).map(function (m) { return m && (m.name || m.model); });
+    var names = raw.filter(function (n) { return typeof n === 'string' && /^[A-Za-z0-9._:-]{1,99}$/.test(n); });
+    if (c.provider !== 'anthropic') names.sort();
+    cb(null, names.slice(0, 100));
+  });
 }
 
 // Schickt Anweisung und Songliste los, liefert den rohen Text der Antwort. cb(fehler, text)
@@ -509,8 +534,25 @@ service.register('djSetup', function (msg) {
   if (!djStore() || !tv.account) return fail('notReady');
   var cfg = djClean(msg.payload);
   if (!cfg) return fail('input');
-  djSave(cfg, false);
-  msg.respond({ returnValue: true });
+  // Ein abgelehnter Schlüssel oder eine falsche Adresse fällt sofort auf; andere Fehler (Anbieter gerade gestört) hindern das Speichern nicht
+  try {
+    djList(cfg, function (err) {
+      if (err === 'key' || err === 'address' || (err && cfg.provider === 'ollama')) return fail(err); // eigener Server nicht erreichbar: nicht speichern
+      djSave(cfg, false);
+      msg.respond({ returnValue: true });
+    });
+  } catch (e) { fail('network'); }
+});
+
+// Am PC: die Modelle des Anbieters zur Auswahl. Schlüssel oder Adresse kommen mit, nichts wird gespeichert.
+service.register('djModels', function (msg) {
+  function fail(text) { msg.respond({ returnValue: false, errorText: text }); }
+  var p = msg.payload || {}, provider = String(p.provider || '');
+  if (provider !== 'ollama' && !DJ_HOSTS[provider]) return fail('input');
+  var cfg = { provider: provider, model: 'x' };
+  if (provider === 'ollama') { cfg.address = String(p.address || '').slice(0, 200); if (!djOllama(cfg.address)) return fail('address'); }
+  else { cfg.key = String(p.key || ''); if (!cfg.key || cfg.key.length > 500 || /[^!-~]/.test(cfg.key)) return fail('key'); }
+  try { djList(cfg, function (err, names) { if (err) fail(err); else msg.respond({ returnValue: true, models: names }); }); } catch (e) { fail('network'); }
 });
 
 // Von diesem Gerät entfernen (Einstellungen, oder alle iPhones getrennt)
