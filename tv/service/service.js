@@ -360,10 +360,11 @@ function djClean(c) {
 }
 
 // Was die Oberfläche wissen darf: wer auswählt und wohin es geht – nie der Schlüssel
-function djPublic() {
-  if (!djCfg) return null;
-  var o = djCfg.provider === 'ollama' ? djOllama(djCfg.address) : null;
-  return { provider: djCfg.provider, model: djCfg.model, host: o ? o.hostname : DJ_HOSTS[djCfg.provider] || '' };
+function djPublic(c) {
+  c = c === undefined ? djCfg : c;
+  if (!c) return null;
+  var o = c.provider === 'ollama' ? djOllama(c.address) : null;
+  return { provider: c.provider, model: c.model, host: o ? o.hostname : DJ_HOSTS[c.provider] || '' };
 }
 
 function djSave(cfg, given) {
@@ -531,17 +532,29 @@ service.register('dj', function (msg) {
 // verschlüsselt ablegt; die Oberfläche bekommt ihn nie zurück (djPublic gibt nur Anbieter, Modell und Adresse her).
 service.register('djSetup', function (msg) {
   function fail(text) { msg.respond({ returnValue: false, errorText: text }); }
-  if (!djStore() || !tv.account) return fail('notReady');
+  // Das Konto kommt mit: auch ohne gestartete Kopplung (iPhones sehen diesen PC nicht) muss die Einrichtung gehen
+  var acct = String((msg.payload && msg.payload.account) || tv.account || '').slice(0, 80);
+  if (!djStore() || !acct) return fail('notReady');
   var cfg = djClean(msg.payload);
   if (!cfg) return fail('input');
+  if (!tv.account) tv.account = acct;
   // Ein abgelehnter Schlüssel oder eine falsche Adresse fällt sofort auf; andere Fehler (Anbieter gerade gestört) hindern das Speichern nicht
   try {
     djList(cfg, function (err) {
       if (err === 'key' || err === 'address' || (err && cfg.provider === 'ollama')) return fail(err); // eigener Server nicht erreichbar: nicht speichern
       djSave(cfg, false);
-      msg.respond({ returnValue: true });
+      msg.respond({ returnValue: true, djInfo: djPublic() });
     });
   } catch (e) { fail('network'); }
+});
+
+// Am PC ohne gestartete Kopplung: was für dieses Konto eingerichtet ist (ohne Schlüssel)
+service.register('djInfo', function (msg) {
+  var acct = String((msg.payload && msg.payload.account) || '').slice(0, 80);
+  if (!djStore() || !acct) return msg.respond({ returnValue: true, djInfo: null });
+  var c = djStore().get(acct);
+  if (c && !djCfg) djCfg = c;
+  msg.respond({ returnValue: true, djInfo: djPublic(c) });
 });
 
 // Am PC: die Modelle des Anbieters zur Auswahl. Schlüssel oder Adresse kommen mit, nichts wird gespeichert.

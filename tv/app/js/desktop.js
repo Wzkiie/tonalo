@@ -398,7 +398,7 @@ var Desktop = (function () {
         m.close();
         U.toast(T('DJ eingerichtet.'));
         App.reload();
-      }, function () { U.toast(T('Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.'), 6000); });
+      }, function (e) { U.toast((e && e.message) || T('Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.'), 7000); });
     }
     [key, addr].forEach(function (i) {
       i.addEventListener('change', load);

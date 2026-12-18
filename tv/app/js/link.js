@@ -27,7 +27,8 @@ var Link = (function () {
 
   // Nach der Kontoauswahl: Gekoppelte iPhones gehören zum Konto – ein anderes Konto sieht sie nicht
   function attach() {
-    if (!available() || !App.account() || !visible()) return;
+    if (!available() || !App.account()) return;
+    if (!visible()) { DJ.load(); return; } // unsichtbar für iPhones: keine Kopplung, die DJ-Einrichtung gilt trotzdem
     if (bridge) { try { bridge.cancel(); } catch (e) { /* egal */ } }
     // Die iPhones der anderen Konten auf diesem TV dürfen als Gäste der Jukebox beitreten – sie sehen nicht, wessen Konto läuft
     var others = [];

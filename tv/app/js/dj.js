@@ -283,7 +283,14 @@ var DJ = (function () {
 
   // Am PC: Anbieter, Modell und Schlüssel (oder Ollama-Adresse) direkt eintragen. Der Dienst prüft sie und legt sie ab.
   function configure(cfg) {
-    return call('djSetup', cfg).then(function () { return true; });
+    cfg.account = App.account() ? App.account().id : '';
+    return call('djSetup', cfg).then(function (r) { if (r.djInfo) setInfo(r.djInfo); return true; });
+  }
+
+  // Am PC ohne Kopplung (für iPhones unsichtbar): die Einrichtung dieses Kontos trotzdem laden
+  function load() {
+    if (!available() || !App.account()) return;
+    call('djInfo', { account: App.account().id }).then(function (r) { setInfo(r.djInfo); }).catch(function () { });
   }
 
   // Am PC: welche Modelle der Anbieter mit diesem Schlüssel (oder auf diesem Ollama-Server) anbietet
@@ -306,7 +313,7 @@ var DJ = (function () {
 
   return {
     dropAccount: dropAccount, ready: ready, playing: playing, setInfo: setInfo, start: start, takeOver: takeOver, change: change, stop: stop,
-    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget, configure: configure, models: models,
+    listened: listened, skipped: skipped, refillIfNeeded: refillIfNeeded, forget: forget, configure: configure, models: models, load: load,
     info: function () { return info; },
     canConfigure: available,
     providerName: function () { return info ? NAMES[info.provider] || info.provider : ''; },
