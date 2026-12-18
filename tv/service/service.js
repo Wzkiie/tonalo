@@ -537,7 +537,7 @@ service.register('djSetup', function (msg) {
   if (!djStore() || !acct) return fail('notReady');
   var cfg = djClean(msg.payload);
   if (!cfg) return fail('input');
-  if (!tv.account) tv.account = acct;
+  tv.account = acct;
   // Ein abgelehnter Schlüssel oder eine falsche Adresse fällt sofort auf; andere Fehler (Anbieter gerade gestört) hindern das Speichern nicht
   try {
     djList(cfg, function (err) {
@@ -553,7 +553,7 @@ service.register('djInfo', function (msg) {
   var acct = String((msg.payload && msg.payload.account) || '').slice(0, 80);
   if (!djStore() || !acct) return msg.respond({ returnValue: true, djInfo: null });
   var c = djStore().get(acct);
-  if (c && !djCfg) djCfg = c;
+  djCfg = c || null; // gehört zum Konto, das die Oberfläche gerade nennt
   msg.respond({ returnValue: true, djInfo: djPublic(c) });
 });
 

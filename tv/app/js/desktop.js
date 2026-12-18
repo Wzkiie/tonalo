@@ -369,7 +369,6 @@ var Desktop = (function () {
       if (!(prov === 'ollama' ? q.address : q.key)) return;
       var mine = ++seq;
       status.textContent = T('Modelle werden geladen …');
-      names = []; drawModels();
       DJ.models(q).then(function (list) {
         if (mine !== seq) return;
         names = list;
@@ -393,8 +392,8 @@ var Desktop = (function () {
       var cfg = { provider: prov, model: model.value.trim() || HINT[prov] };
       if (prov === 'ollama') cfg.address = addr.value.trim(); else cfg.key = key.value.trim();
       if (prov === 'ollama' ? !cfg.address : !cfg.key) return;
-      key.value = '';
       DJ.configure(cfg).then(function () {
+        key.value = '';
         m.close();
         U.toast(T('DJ eingerichtet.'));
         App.reload();

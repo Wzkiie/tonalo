@@ -47,7 +47,7 @@ var DJ = (function () {
 
   function problem(code) {
     code = String(code || '');
-    if (code === 'notReady') return T('Richte den DJ zuerst in Tonalo auf dem iPhone ein.');
+    if (code === 'notReady') return T(U.desktop ? 'Das hat nicht geklappt. Prüfe Modell, Schlüssel und Adresse.' : 'Richte den DJ zuerst in Tonalo auf dem iPhone ein.');
     if (code === 'key') return T('Der Schlüssel wurde nicht angenommen.');
     if (code === 'limit') return T('Der DJ macht kurz Pause – zu viele Anfragen in der letzten Stunde.');
     if (code === 'refused') return T('Der Anbieter hat diese Anfrage abgelehnt.');
