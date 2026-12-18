@@ -1,0 +1,15 @@
+{
+  "id": "tonalo",
+  "version": "1.11.11",
+  "type": "web",
+  "title": "Tonalo",
+  "appDescription": "Unofficial Navidrome/Subsonic client for LG webOS TVs",
+  "iconUri": "https://raw.githubusercontent.com/Wzkiie/tonalo/main/assets/icon-512.png",
+  "sourceUrl": "https://github.com/Wzkiie/tonalo",
+  "rootRequired": false,
+  "ipkUrl": "https://github.com/Wzkiie/tonalo/releases/download/v1.11.11/tonalo_1.11.11_all.ipk",
+  "ipkSize": 222008,
+  "ipkHash": {
+    "sha256": "38c798aa8f97211205481f03f9ce41c90daeb3a2a74157d201c54978c5979d41"
+  }
+}
