@@ -258,6 +258,7 @@ I18N.add('pl', {
   'Updates kommen direkt von GitHub und werden in der App installiert.': 'Aktualizacje pochodzą prosto z GitHuba i instalują się w aplikacji.',
   'Verbunden mit {name}': 'Połączono z {name}',
   'inoffizieller Navidrome-Client für Windows': 'nieoficjalny klient Navidrome dla Windows',
+  'inoffizieller Navidrome-Client für Mac': 'nieoficjalny klient Navidrome dla Mac',
   'Name': 'Nazwa',
   'Wert': 'Wartość',
   'Gespeichert': 'Zapisano',

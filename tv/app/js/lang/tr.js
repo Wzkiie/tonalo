@@ -258,6 +258,7 @@ I18N.add('tr', {
   'Updates kommen direkt von GitHub und werden in der App installiert.': 'Güncellemeler doğrudan GitHub’dan gelir ve uygulama içinde yüklenir.',
   'Verbunden mit {name}': '{name} ile bağlı',
   'inoffizieller Navidrome-Client für Windows': 'Windows için resmi olmayan Navidrome istemcisi',
+  'inoffizieller Navidrome-Client für Mac': 'Mac için resmi olmayan Navidrome istemcisi',
   'Name': 'Ad',
   'Wert': 'Değer',
   'Gespeichert': 'Kaydedildi',

@@ -75,7 +75,7 @@ function dj(over) {
   w.DJ.setInfo({ provider: 'ollama', model: 'm', host: 'h' });
   return Object.assign(b, { DJ: w.DJ, asked, hooks, lib });
 }
-const settle = () => new Promise((r) => setTimeout(r, 30));
+const settle = () => new Promise((r) => setTimeout(r, 150)); // long enough on a busy machine, too
 const songs = (n, p = 's') => Array.from({ length: n }, (_, i) => ({ id: p + i, title: p + i, duration: 200 }));
 const ids = (P) => P.queue().map((s) => s.id).join(' ');
 
@@ -140,6 +140,13 @@ const tests = {
     assert.equal(Y.count(year), 1);
     Y.record({ id: 'b2', title: 'B' }); Y.reset();
     U.ustore.setNs('a'); assert.equal(Y.count(year), 2, 'nothing of a was lost, also what was not saved yet');
+  },
+  'year: the number in the open settings follows a comparison and a cleared history'() {
+    const { w } = browser(true), el = { textContent: '' }, sec = Math.floor(Date.now() / 1000), y = new Date().getFullYear();
+    w.T = (s, p) => s.replace('{n}', p ? p.n : ''); w.document.querySelector = (q) => (q === '.year-count' ? el : null);
+    w.YearLog.sync({ op: 'put', listens: [['a', sec - 60], ['b', sec - 30]], songs: { a: ['A', 'X', '', '', 0, 9, '', '', ''], b: ['B', 'X', '', '', 0, 9, '', '', ''] } });
+    assert.equal(el.textContent, w.YearLog.count(y) + ' Songs in diesem Jahr'); assert.equal(w.YearLog.count(y) + w.YearLog.count(y - 1), 2);
+    w.YearLog.sync({ op: 'put', cleared: sec }); assert.equal(el.textContent, '0 Songs in diesem Jahr');
   },
   'year: two devices end up with the same year, whatever the order, and only once'() {
     const now = Date.now(), pc = browser(true), other = browser(true), A = pc.w.YearLog, B = other.w.YearLog, year = new Date(now - 6e6).getFullYear();

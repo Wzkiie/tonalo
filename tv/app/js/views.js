@@ -1039,7 +1039,7 @@ var Views = (function () {
     if (U.desktop) {
       el.appendChild(h('div.settings-section', { text: T('Dein Musikjahr') }));
       el.appendChild(h('div.setting', null, h('div', null,
-        h('div.setting-label', { text: T('{n} Songs in diesem Jahr', { n: YearLog.count(new Date().getFullYear()) }) }),
+        h('div.setting-label.year-count', { text: YearLog.label() }),
         h('div.setting-desc', { text: T('Tonalo zählt, was du hier hörst, und gleicht es mit deinem gekoppelten iPhone ab. Ein Song zählt nach der Hälfte oder vier Minuten.') }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
         UI.button(T('Dein Musikjahr ansehen'), function () { YearLog.open(); }, 'primary', 'play')));
@@ -1058,7 +1058,7 @@ var Views = (function () {
       el.appendChild(h('div.settings-section', { text: T('Info') }));
       el.appendChild(Desktop.updateSetting());
     }
-    el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? 'inoffizieller Navidrome-Client für Windows' : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + APP_VERSION }));
+    el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + APP_VERSION }));
     if (U.desktop) settingsTabs(el);
     setTimeout(function () { App.viewReady(el); }, 0);
     return { el: el };

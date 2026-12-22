@@ -46,7 +46,16 @@ var YearLog = (function () {
     clearTimeout(saveTimer); saveTimer = 0;
     songs = null; listens = null; review = null;
   }
-  function later() { if (!saveTimer) saveTimer = setTimeout(flush, 5000); }
+  // Every change ends here: saved a little later, and the number in the settings is right while they are open
+  function later() {
+    if (!saveTimer) saveTimer = setTimeout(flush, 5000);
+    showCount();
+  }
+  function label() { return T('{n} Songs in diesem Jahr', { n: count(new Date().getFullYear()) }); }
+  function showCount() {
+    var el = U.desktop && U.$('.year-count');
+    if (el) el.textContent = label();
+  }
 
   function record(s, when) {
     if (!s || !s.id || String(s.id) in {}) return;
@@ -87,7 +96,7 @@ var YearLog = (function () {
     listens = listens.filter(function (l) { return sec(l) > cleared; });
     tidy();
     U.ustore.set('yl.c', cleared);
-    flush();
+    flush(); showCount();
   }
   function text(v) { return typeof v === 'string' ? v.slice(0, 300) : ''; }
   function number(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0; }
@@ -335,6 +344,6 @@ var YearLog = (function () {
   if (typeof Player !== 'undefined') Player.on('listen', function (s) { record(s); if (typeof Link !== 'undefined') Link.push(); });
   window.addEventListener('beforeunload', function () { if (saveTimer) flush(); });
 
-  return { reset: reset, record: record, open: open, season: seasonYear, available: anyYear, count: count, compute: compute, sync: sync,
+  return { reset: reset, record: record, open: open, season: seasonYear, available: anyYear, count: count, label: label, compute: compute, sync: sync,
     rev: function () { return rev; } };
 })();
