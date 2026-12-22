@@ -297,6 +297,10 @@ struct QuickTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if case .album(let a) = item { AlbumMenu(album: a) }
+            if case .playlist(let p) = item { PlaylistMenu(playlist: p) }
+        }
     }
 
     private var route: Route {
@@ -358,6 +362,7 @@ struct PlaylistCard: View {
             .frame(width: width.map { $0 * Theme.shared.coverSize.scale })
         }
         .buttonStyle(.plain)
+        .contextMenu { PlaylistMenu(playlist: playlist) }
     }
 }
 
@@ -461,6 +466,8 @@ struct SearchView: View {
     @State private var confirmClear = false
     /// Nothing fits well: the closest few are shown, under "Similar results".
     @State private var similarOnly = false
+    /// "Show all songs" was tapped for this search.
+    @State private var allSongs = false
 
     private var accountId: String { app.current?.id.uuidString ?? "none" }
     private var recentKey: String { "search.recent2." + accountId }
@@ -542,6 +549,7 @@ struct SearchView: View {
                 if hasAnyResult { remember(RecentItem(kind: .query, key: p, title: p)) }
             }
         }
+        .onChange(of: query) { allSongs = false }
         .onDisappear { focused = false }
         .onAppear { recent = loadRecent }
         .onChange(of: app.current?.id) { recent = loadRecent }
@@ -626,6 +634,7 @@ struct SearchView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { BookItemMenu(item: b) }
                 }
                 ForEach(Array(suggested.enumerated()), id: \.element.id) { i, s in
                     SongRow(song: s, showCover: true) {
@@ -961,10 +970,68 @@ struct SearchView: View {
         .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .artist, key: a.id, title: a.name, cover: a.coverArt ?? a.id)) })
     }
 
+    /// What the search most likely meant, above everything else: an album (or book) whose title was typed shouldn't
+    /// wait below a long list of songs.
+    private enum TopHit: Identifiable {
+        case artist(Artist), album(Album), book(ABSItem)
+        var id: String {
+            switch self {
+            case .artist(let a): "r" + a.id
+            case .album(let a): "a" + a.id
+            case .book(let b): "b" + b.id
+            }
+        }
+    }
+
+    private func topHits(_ r: SearchBody) -> [TopHit] {
+        guard !similarOnly else { return [] }
+        var hits = (r.artist ?? []).map { (TopHit.artist($0), SmartMatch.lead(query: query, name: $0.name)) }
+        hits += (r.album ?? []).map { (.album($0), SmartMatch.lead(query: query, name: $0.name, by: $0.artist)) }
+        hits += books.items.map { (.book($0), SmartMatch.lead(query: query, name: $0.title, by: $0.creator)) }
+        // Mere words from a title count only when nothing fits better, also no song with exactly this name
+        let exactSong = (r.song ?? []).contains { SmartMatch.lead(query: query, name: $0.title) == 3 }
+        let least = exactSong || hits.contains { $0.1 > 1 } ? 2 : 1
+        // The best fit first; among equals artists, albums, books, each in the order they already have
+        let sorted = hits.enumerated().filter { $0.element.1 >= least }
+            .sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
+        return sorted.prefix(3).map(\.element.0)
+    }
+
+    @ViewBuilder private func topRow(_ hit: TopHit) -> some View {
+        switch hit {
+        case .artist(let a): artistRow(a)
+        case .album(let a): albumRow(a)
+        case .book(let b): bookRow(b)
+        }
+    }
+
+    private func albumRow(_ a: Album) -> some View {
+        NavigationLink(value: Route.album(a.id)) {
+            ItemRow(title: a.name, subtitle: [String(localized: "Album"), a.artist].compactMap { $0 }.joined(separator: " • ")) {
+                CoverView(id: a.coverArt ?? a.id, size: 120, corner: 2).frame(width: 52)
+            }
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .album, key: a.id, title: a.name, detail: a.artist, cover: a.coverArt ?? a.id)) })
+        .contextMenu { AlbumMenu(album: a) }
+    }
+
+    private func bookRow(_ b: ABSItem) -> some View {
+        NavigationLink(value: Route.audiobook(b.id)) {
+            ItemRow(title: b.title, subtitle: [app.books.isFinished(b.id) ? String(localized: "Finished") : "", String(localized: b.isPodcast ? "Podcast" : "Audiobook"), b.creator].filter { !$0.isEmpty }.joined(separator: " • ")) {
+                BookCover(itemId: b.id, width: 200, corner: 2)
+            }
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .book, key: b.id, title: b.title, detail: b.creator, podcast: b.isPodcast)) })
+        .contextMenu { BookItemMenu(item: b) }
+    }
+
     @ViewBuilder private var results: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             if let error { LoadState(loading: false, error: error) { attempt += 1 } }
-            if let didYouMean {
+            // With a top result the question is answered
+            if let didYouMean, topHits(result ?? SearchBody()).isEmpty {
                 Button { query = didYouMean } label: {
                     Text("Did you mean “\(didYouMean)”?").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.accent)
                 }
@@ -973,13 +1040,16 @@ struct SearchView: View {
             let r = result ?? SearchBody()
             Group {
                 if similarOnly { sectionTitle("Similar results") }
-                let typed = SmartMatch.normalize(query)
-                let exactArtists = (r.artist ?? []).filter { SmartMatch.normalize($0.name) == typed }
-                let otherArtists = (r.artist ?? []).filter { SmartMatch.normalize($0.name) != typed }
-                ForEach(exactArtists) { artistRow($0) }
+                let top = topHits(r), shown = Set(top.map(\.id))
+                let otherArtists = (r.artist ?? []).filter { !shown.contains("r" + $0.id) }
+                let albums = (r.album ?? []).filter { !shown.contains("a" + $0.id) }
+                let otherBooks = books.items.filter { !shown.contains("b" + $0.id) }
+                if !top.isEmpty { sectionTitle("Top results") }
+                ForEach(top) { topRow($0) }
                 if !(r.song ?? []).isEmpty { sectionTitle("Songs") }
                 let songs = r.song ?? []
-                ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                // A few songs, so albums and artists stay in sight
+                ForEach(allSongs ? songs : Array(songs.prefix(5))) { s in
                     SongRow(song: s, showCover: true) {
                         remember(songItem(s))
                         // The song plays, then songs like it follow: not the rest of the results
@@ -990,6 +1060,15 @@ struct SearchView: View {
                         }
                     }
                 }
+                if songs.count > 5, !allSongs {
+                    Button { allSongs = true } label: {
+                        Text("Show all \(songs.count) songs").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.subtle)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !albums.isEmpty { sectionTitle("Albums") }
+                ForEach(albums) { albumRow($0) }
                 if !otherArtists.isEmpty { sectionTitle("Artists") }
                 ForEach(otherArtists) { artistRow($0) }
                 if !books.authors.isEmpty { sectionTitle("Authors") }
@@ -1001,26 +1080,8 @@ struct SearchView: View {
                     .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .author, key: a.id, title: a.name)) })
                     .contextMenu { AuthorFavoriteMenu(id: a.id, name: a.name) }
                 }
-                if !(r.album ?? []).isEmpty { sectionTitle("Albums") }
-                ForEach(r.album ?? []) { a in
-                    NavigationLink(value: Route.album(a.id)) {
-                        ItemRow(title: a.name, subtitle: [String(localized: "Album"), a.artist].compactMap { $0 }.joined(separator: " • ")) {
-                            CoverView(id: a.coverArt ?? a.id, size: 120, corner: 2).frame(width: 52)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .album, key: a.id, title: a.name, detail: a.artist, cover: a.coverArt ?? a.id)) })
-                }
-                if !books.items.isEmpty { sectionTitle("Audiobooks") }
-                ForEach(books.items) { b in
-                    NavigationLink(value: Route.audiobook(b.id)) {
-                        ItemRow(title: b.title, subtitle: [app.books.isFinished(b.id) ? String(localized: "Finished") : "", String(localized: b.isPodcast ? "Podcast" : "Audiobook"), b.creator].filter { !$0.isEmpty }.joined(separator: " • ")) {
-                            BookCover(itemId: b.id, width: 200, corner: 2)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .simultaneousGesture(TapGesture().onEnded { remember(RecentItem(kind: .book, key: b.id, title: b.title, detail: b.creator, podcast: b.isPodcast)) })
-                }
+                if !otherBooks.isEmpty { sectionTitle("Audiobooks") }
+                ForEach(otherBooks) { bookRow($0) }
                 if !books.series.isEmpty { sectionTitle("Series") }
                 ForEach(books.series) { s in
                     NavigationLink(value: Route.bookSeries(id: s.id, name: s.name, library: nil)) {
@@ -1517,7 +1578,7 @@ struct LibraryView: View {
                 ? String(localized: "\(downloadedFavorites) of \(starred?.song?.count ?? 0) downloaded")
                 : String(localized: "Playlist • \(starred?.song?.count ?? 0) songs")
         case .downloads: String(localized: "\(app.downloads.downloadedSongs.count) songs")
-        case .history: String(localized: "Songs heard on this iPhone")
+        case .history: String(localized: "Songs heard on your devices")
         case .playlist(let p): [String(localized: "Playlist"), p.owner].compactMap { $0 }.joined(separator: " • ")
         case .album(let a): [String(localized: "Album"), a.artist].compactMap { $0 }.joined(separator: " • ")
         case .artist: String(localized: "Artist")
@@ -1575,7 +1636,7 @@ struct LibraryView: View {
         } else {
             NavigationLink(value: route(item), label: label)
                 .buttonStyle(.plain)
-                .contextMenu { pinMenu(item); bookMenu(item) }
+                .contextMenu { pinMenu(item); itemMenu(item) }
         }
     }
 
@@ -1587,7 +1648,9 @@ struct LibraryView: View {
         .transition(.opacity)
     }
 
-    @ViewBuilder private func bookMenu(_ item: Item) -> some View {
+    @ViewBuilder private func itemMenu(_ item: Item) -> some View {
+        if case .album(let a) = item { AlbumMenu(album: a) }
+        if case .playlist(let p) = item { PlaylistMenu(playlist: p) }
         if case .book(let b, _) = item { BookItemMenu(item: b) }
         if case .author(let a, _) = item { AuthorFavoriteMenu(id: a.id, name: a.name) }
     }
@@ -1688,6 +1751,7 @@ struct ArtistsView: View {
     @State private var artists: [Artist] = []
     @State private var filter = ""
     @State private var error: String?
+    @State private var loaded = false
 
     var body: some View {
         let shown = filter.isEmpty ? artists : artists.filter { $0.name.localizedCaseInsensitiveContains(filter) }
@@ -1704,7 +1768,7 @@ struct ArtistsView: View {
             }
             .padding(16)
         }
-        .overlay { LoadState(loading: artists.isEmpty && error == nil, error: error) { await load() } }
+        .overlay { LoadState(loading: !loaded, error: artists.isEmpty ? error : nil) { await load() } }
         .refreshable { await pulled { await load() } }
         .navigationTitle("Artists")
         .searchable(text: $filter)
@@ -1712,7 +1776,8 @@ struct ArtistsView: View {
     }
 
     private func load() async {
-        do { artists = try await app.client?.artists() ?? []; error = nil } catch { self.error = error.userMessage }
+        do { artists = try await app.client?.artists() ?? []; error = nil } catch { if !error.isCancellation { self.error = error.userMessage } }
+        loaded = true
     }
 }
 

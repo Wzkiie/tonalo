@@ -91,6 +91,23 @@ enum SmartMatch {
         return max(byWords, compact)
     }
 
+    /// Whether something is what was asked for, not just one of many that contain the words: 3 for the whole name,
+    /// 2 for its beginning, or words of the name together with who it's by ("kid a radiohead"), 1 for words from
+    /// anywhere in the name ("rooms" for "Neon Rooms"). 0 otherwise.
+    static func lead(query: String, name: String, by: String? = nil) -> Int {
+        let q = tokens(query), n = tokens(name)
+        guard !q.isEmpty, !n.isEmpty else { return 0 }
+        if q.joined() == n.joined() { return 3 }
+        if q.joined().count >= 3, n.joined(separator: " ").hasPrefix(q.joined(separator: " ")) { return 2 }
+        func fits(_ w: String, _ list: [String]) -> Bool { list.contains { $0 == w || (w.count >= 2 && $0.hasPrefix(w)) } }
+        if q.joined().count >= 3, q.allSatisfy({ fits($0, n) }), !q.allSatisfy({ filler.contains($0) }) { return 1 }
+        let b = tokens(by ?? "")
+        guard q.count >= 2, !b.isEmpty else { return 0 }
+        guard q.allSatisfy({ fits($0, n) || fits($0, b) }) else { return 0 }
+        // Only the artist's name is not a request for one of their albums
+        return q.contains { fits($0, n) && !fits($0, b) && !filler.contains($0) } && q.contains { fits($0, b) && !fits($0, n) } ? 2 : 0
+    }
+
     /// Looser questions for the servers, four at most: several words → the longer ones alone and the first letters of
     /// the longest; one word → letters swapped near the start ("nroa" for "nora") and its first letters.
     static func variants(for query: String) -> [String] {

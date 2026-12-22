@@ -1,18 +1,22 @@
-/* Dein Musikjahr am PC und Mac: ein Hörprotokoll nur auf diesem Gerät und die Story daraus.
-   Gezählt wird wie am iPhone: ein Song zählt, wenn er zur Hälfte oder vier Minuten lief. Gespeichert werden Titel, Künstler,
-   Album, Genre, Jahr, Länge und die Nummern des Songs beim Server, dazu die Uhrzeit – pro Benutzerkonto, nur lokal, nur dieses
-   und das letzte Jahr. Nichts davon verlässt diesen Computer. */
+/* Your year in music: every song heard on this device, and (on the PC and Mac) the story made from it.
+   Counted like on the iPhone: a song counts after half its length or four minutes. Kept are title, artist, album, genre, year,
+   length and the server's ids, with the time – per account, this year and last year only. The own paired iPhone compares this
+   log with its own and passes on what is missing, sealed with the pairing's key, so all own devices show the same year.
+   The TV only collects for the iPhone. Nothing goes anywhere else. */
 var YearLog = (function () {
   'use strict';
 
-  var MAX = 60000;
+  var MAX = U.desktop ? 60000 : 5000; // the TV has little storage, and the iPhone has the rest
   var songs = null, listens = null, saveTimer = 0;
+  var cleared = 0;    // the history was cleared at this time (seconds), here or on another own device
+  var rev = 0;        // goes up with every song heard here, so the iPhone knows there is something new
   var layer = null, cards = [], at = 0, review = null;
 
   function load() {
     if (listens) return;
     songs = U.ustore.get('yl.s', {}) || {};
     listens = U.ustore.get('yl.l', []) || [];
+    cleared = +U.ustore.get('yl.c', 0) || 0;
     prune();
   }
   function yearStart(y) { return new Date(y, 0, 1).getTime(); }
@@ -20,56 +24,161 @@ var YearLog = (function () {
     var from = yearStart(new Date().getFullYear() - 1);
     if (!listens.length || listens[0][1] >= from) return;
     listens = listens.filter(function (l) { return l[1] >= from; });
+    tidy();
+    flush();
+  }
+  function tidy() {
     var used = {};
     listens.forEach(function (l) { used[l[0]] = 1; });
     Object.keys(songs).forEach(function (id) { if (!used[id]) delete songs[id]; });
-    flush();
   }
   function flush() {
     clearTimeout(saveTimer); saveTimer = 0;
-    U.ustore.set('yl.s', songs);
-    U.ustore.set('yl.l', listens);
+    // The storage is full: the oldest quarter goes, rather than nothing being saved from now on
+    while (!(U.ustore.set('yl.s', songs) && U.ustore.set('yl.l', listens)) && listens.length > 100) {
+      listens = listens.slice(Math.ceil(listens.length / 4));
+      tidy();
+    }
+  }
+  // Another account: its log is its own. What is still unsaved goes to the old account first, unless that one is being removed.
+  function reset(drop) {
+    if (saveTimer && !drop) flush();
+    clearTimeout(saveTimer); saveTimer = 0;
+    songs = null; listens = null; review = null;
   }
   function later() { if (!saveTimer) saveTimer = setTimeout(flush, 5000); }
 
   function record(s, when) {
-    if (!U.desktop || !s || !s.id) return;
+    if (!s || !s.id || String(s.id) in {}) return;
     load();
     var id = String(s.id);
-    if (!songs[id]) songs[id] = [String(s.title || ''), String(s.artist || ''), String(s.album || ''), String(s.genre || ''), +s.year || 0, +s.duration || 0, String(s.albumId || ''), String(s.coverArt || '')];
+    // What the song says now counts for all its listens – tags get corrected on the server
+    songs[id] = [String(s.title || ''), String(s.artist || ''), String(s.album || ''), String(s.genre || ''), +s.year || 0, +s.duration || 0, String(s.albumId || ''), String(s.coverArt || ''),
+      String(s.artistId || (songs[id] && songs[id][8]) || '')];
     listens.push([id, when || Date.now()]);
     if (listens.length > MAX) listens.splice(0, listens.length - MAX);
+    rev++;
     later();
   }
 
-  function count(year) {
-    load();
-    var a = yearStart(year), b = yearStart(year + 1), n = 0;
-    for (var i = 0; i < listens.length; i++) if (listens[i][1] >= a && listens[i][1] < b) n++;
+  // ---------------- Comparing with the own iPhone. A listen is a song and a whole second – both sides round down.
+  function sec(l) { return Math.floor(l[1] / 1000); }
+  function ident(l) { return l[0] + '|' + sec(l); }
+  // FNV-1a, the same in ListenLog.swift. Added up over a day, the order doesn't matter
+  function hash(text) {
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function days(from) {
+    var out = {}, seen = {};
+    listens.forEach(function (l) {
+      var d = Math.floor(sec(l) / 86400), k = ident(l);
+      if (d < from || seen[k]) return;
+      seen[k] = 1;
+      if (!out[d]) out[d] = [0, 0];
+      out[d][0]++; out[d][1] = (out[d][1] + hash(k)) % 4294967296;
+    });
+    return out;
+  }
+  function clearTo(at) {
+    if (!(at > cleared)) return;
+    cleared = Math.min(at, Math.floor(Date.now() / 1000));
+    listens = listens.filter(function (l) { return sec(l) > cleared; });
+    tidy();
+    U.ustore.set('yl.c', cleared);
+    flush();
+  }
+  function text(v) { return typeof v === 'string' ? v.slice(0, 300) : ''; }
+  function number(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0; }
+  // Only what is well-formed, from this year or last year, and not from before the history was cleared
+  function merge(given, meta) {
+    var have = {}, n = 0, from = yearStart(new Date().getFullYear() - 1) / 1000, until = Date.now() / 1000 + 600;
+    var newest = Object.create(null);
+    listens.forEach(function (l) { have[ident(l)] = 1; newest[l[0]] = Math.max(newest[l[0]] || 0, sec(l)); });
+    U.asArray(given).forEach(function (l) {
+      if (!Array.isArray(l) || typeof l[0] !== 'string' || !l[0] || l[0].length > 200 || l[0] in {}) return;
+      var id = l[0], at = number(l[1]), m = meta && meta[id];
+      if (at < from || at > until || at <= cleared || have[id + '|' + at]) return;
+      if (!songs[id] && !Array.isArray(m)) return;
+      if (Array.isArray(m) && at > (newest[id] || 0)) {
+        songs[id] = [text(m[0]), text(m[1]), text(m[2]), text(m[3]), number(m[4]), number(m[5]), text(m[6]), text(m[7]), text(m[8]) || (songs[id] && songs[id][8]) || ''];
+        newest[id] = at;
+      }
+      have[id + '|' + at] = 1;
+      listens.push([id, at * 1000]); n++;
+    });
+    if (!n) return 0;
+    listens.sort(function (a, b) { return a[1] - b[1]; });
+    if (listens.length > MAX) { listens = listens.slice(-MAX); tidy(); }
+    later();
     return n;
   }
-
-  function top(map, n) {
-    return Object.keys(map).map(function (k) { return { key: k, n: map[k].n, sample: map[k].sample }; })
-      .sort(function (a, b) { return b.n - a.n; }).slice(0, n);
+  // What the iPhone asks (link.js has checked that it belongs to this account)
+  function sync(q) {
+    load();
+    q = q || {};
+    if (q.op === 'days') {
+      var cfg = API.getConfig() || {}, last = listens[listens.length - 1], now = Player.current();
+      return { days: days(number(q.from)), cleared: cleared, full: U.desktop, server: cfg.url || '', probe: last ? last[0] : now ? now.id : '' };
+    }
+    if (q.op === 'get') {
+      var want = {}, seen = {}, out = { listens: [], songs: {} };
+      U.asArray(q.days).forEach(function (d) { want[d] = 1; });
+      listens.forEach(function (l) {
+        var k = ident(l);
+        if (!want[Math.floor(sec(l) / 86400)] || seen[k] || !songs[l[0]] || out.listens.length >= 3000) return;
+        seen[k] = 1;
+        out.listens.push([l[0], sec(l)]); out.songs[l[0]] = songs[l[0]];
+      });
+      return out;
+    }
+    if (q.op === 'put') {
+      clearTo(number(q.cleared));
+      return { added: U.desktop ? merge(q.listens, q.songs) : 0 };
+    }
+    return {};
   }
-  function bump(map, key, sample) { if (!map[key]) map[key] = { n: 0, sample: sample }; map[key].n++; }
+
+  // One year, oldest first. A song that moved to another device half-way can count on both: the same song again
+  // sooner than it could have counted again is one listen
+  function counted(year) {
+    load();
+    var a = yearStart(year), b = yearStart(year + 1), last = {};
+    return listens.filter(function (l) { return l[1] >= a && l[1] < b && songs[l[0]]; })
+      .sort(function (x, y) { return x[1] - y[1]; })
+      .filter(function (l) {
+        var before = last[l[0]], gap = Math.min(songs[l[0]][5] / 2, 240) - 2;
+        if (before && sec(l) - before < gap) return false;
+        last[l[0]] = sec(l);
+        return true;
+      });
+  }
+  function count(year) { return counted(year).length; }
+
+  // Most played first, the same count by name: the same rules as YearReview in ListenLog.swift
+  function top(map, n, name) {
+    return Object.keys(map).map(function (k) { return { key: k, n: map[k].n, last: map[k].last, name: name(k, songs[map[k].last]) }; })
+      .sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); }).slice(0, n);
+  }
+  function bump(map, key, id) { if (!key) return; if (!map[key]) map[key] = { n: 0 }; map[key].n++; map[key].last = id; }
 
   function compute(year) {
-    load();
-    var a = yearStart(year), b = yearStart(year + 1);
-    var bySong = {}, byArtist = {}, byAlbum = {}, byGenre = {}, months = [], days = {}, secs = 0, n = 0;
-    for (var m = 0; m < 12; m++) months.push(0);
-    listens.forEach(function (l) {
-      if (l[1] < a || l[1] >= b) return;
-      var s = songs[l[0]]; if (!s) return;
-      n++; secs += s[5];
+    var list = counted(year), byName = Object.create(null);
+    var bySong = Object.create(null), byArtist = Object.create(null), byAlbum = Object.create(null), byGenre = Object.create(null);
+    var months = [], played = [], days = {}, secs = 0;
+    for (var m = 0; m < 12; m++) { months.push(0); played.push(0); }
+    // Older entries have no artist id yet: they go by the name
+    list.forEach(function (l) { var s = songs[l[0]]; if (s[8] && s[1]) byName[s[1]] = s[8]; });
+    list.forEach(function (l) {
+      var s = songs[l[0]];
+      secs += s[5];
       bump(bySong, l[0], l[0]);
-      if (s[1]) bump(byArtist, s[1], l[0]);
-      if (s[2]) bump(byAlbum, s[2] + '\u0001' + s[1], l[0]);
-      if (s[3]) bump(byGenre, s[3], l[0]);
+      bump(byArtist, s[8] || byName[s[1]] || s[1], l[0]);
+      bump(byAlbum, s[6] || s[2], l[0]);
+      bump(byGenre, s[3], l[0]);
       var d = new Date(l[1]);
-      months[d.getMonth()]++;
+      months[d.getMonth()] += s[5]; played[d.getMonth()]++;
       var dk = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
       days[dk] = (days[dk] || 0) + 1;
     });
@@ -77,14 +186,16 @@ var YearLog = (function () {
     var bestDay = null;
     dayKeys.forEach(function (k) { if (!bestDay || days[k] > bestDay.n) bestDay = { k: +k, n: days[k] }; });
     var bestMonth = 0;
+    months = months.map(function (s) { return Math.floor(s / 60); });
     months.forEach(function (c, i) { if (c > months[bestMonth]) bestMonth = i; });
+    function cover(id) { return songs[id][7] || songs[id][6]; }
     return {
-      year: year, count: n, minutes: Math.round(secs / 60), days: dayKeys.length,
-      songs: top(bySong, 30).map(function (e) { return { id: e.key, n: e.n, s: songs[e.key] }; }),
-      artists: top(byArtist, 5).map(function (e) { return { name: e.key, n: e.n, cover: songs[e.sample][7] || songs[e.sample][6] }; }),
-      albums: top(byAlbum, 5).map(function (e) { var p = e.key.split('\u0001'); return { name: p[0], artist: p[1], n: e.n, cover: songs[e.sample][7] || songs[e.sample][6] }; }),
-      genres: top(byGenre, 3).map(function (e) { return { name: e.key, n: e.n }; }),
-      month: months[bestMonth] ? { index: bestMonth, n: months[bestMonth] } : null,
+      year: year, count: list.length, minutes: Math.floor(secs / 60), days: dayKeys.length,
+      songs: top(bySong, 30, function (k, s) { return s[0]; }).map(function (e) { return { id: e.key, n: e.n, s: songs[e.key] }; }),
+      artists: top(byArtist, 5, function (k, s) { return s[1]; }).map(function (e) { return { name: e.name, n: e.n, cover: cover(e.last) }; }),
+      albums: top(byAlbum, 5, function (k, s) { return s[2]; }).map(function (e) { return { name: e.name, artist: songs[e.last][1], n: e.n, cover: cover(e.last) }; }),
+      genres: top(byGenre, 3, function (k) { return k; }).map(function (e) { return { name: e.key, n: e.n }; }),
+      month: months[bestMonth] ? { index: bestMonth, n: played[bestMonth] } : null,
       day: bestDay ? { date: new Date(Math.floor(bestDay.k / 400), Math.floor((bestDay.k % 400) / 32), bestDay.k % 32), n: bestDay.n } : null
     };
   }
@@ -133,7 +244,7 @@ var YearLog = (function () {
     if (k === 'intro') {
       el.appendChild(small(T('Dein Musikjahr')));
       el.appendChild(big(String(r.year)));
-      el.appendChild(small(T('Das hast du gehört – und es bleibt auf diesem Computer.')));
+      el.appendChild(small(T('Das hast du gehört – hier und auf deinen gekoppelten Geräten.')));
     } else if (k === 'minutes') {
       el.appendChild(small(T('Du hast Musik gehört für')));
       el.appendChild(big(T('{n} Minuten', { n: r.minutes.toLocaleString(I18N.locale()) })));
@@ -221,8 +332,9 @@ var YearLog = (function () {
     show();
   }
 
-  if (typeof Player !== 'undefined') Player.on('listen', function (s) { record(s); });
+  if (typeof Player !== 'undefined') Player.on('listen', function (s) { record(s); if (typeof Link !== 'undefined') Link.push(); });
   window.addEventListener('beforeunload', function () { if (saveTimer) flush(); });
 
-  return { record: record, open: open, season: seasonYear, available: anyYear, count: count, compute: compute };
+  return { reset: reset, record: record, open: open, season: seasonYear, available: anyYear, count: count, compute: compute, sync: sync,
+    rev: function () { return rev; } };
 })();

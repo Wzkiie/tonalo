@@ -499,7 +499,7 @@ struct BooksBrowseView: View {
                 case .authors: authorList
                 case .series: seriesList
                 }
-                LoadState(loading: loading && items.isEmpty && authors.isEmpty && series.isEmpty, error: error)
+                LoadState(loading: loading && items.isEmpty && authors.isEmpty && series.isEmpty, error: error) { await show() }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -1197,6 +1197,7 @@ struct BookPlayerView: View {
 /// In the settings: connect this Tonalo account to an Audiobookshelf server.
 struct AudiobookshelfSettingsView: View {
     @Environment(AppModel.self) private var app
+    @State private var confirmRemove = false
     @State private var address = ""
     @State private var username = ""
     @State private var password = ""
@@ -1273,9 +1274,19 @@ struct AudiobookshelfSettingsView: View {
                 Section {
                     if app.current?.hasMusic == false, let acc = app.current {
                         // Without it this account has nothing left
-                        Button("Remove account", role: .destructive) { app.remove(acc) }
+                        Button("Remove account", role: .destructive) { confirmRemove = true }
+                            .confirmationDialog("Remove this account?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                                Button("Remove account", role: .destructive) { app.remove(acc) }
+                            } message: {
+                                Text("Its downloads and everything Tonalo keeps for it are deleted from this iPhone. Nothing changes on your server.")
+                            }
                     } else {
-                        Button("Disconnect", role: .destructive) { app.books.disconnect() }
+                        Button("Disconnect", role: .destructive) { confirmRemove = true }
+                            .confirmationDialog("Disconnect the audiobook server?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                                Button("Disconnect", role: .destructive) { app.books.disconnect() }
+                            } message: {
+                                Text("Its downloads and everything Tonalo keeps for it are deleted from this iPhone. Nothing changes on your server.")
+                            }
                     }
                 }
             } else {

@@ -50,6 +50,8 @@ final class BookPlayer {
     /// Sleep timer: when it stops, or at the end of the chapter.
     private(set) var sleepAt: Date?
     private(set) var sleepAtChapterEnd = false
+    /// Where the chapter ends that the sleep timer waits for. Fixed once known: right before its end the next one already counts as current.
+    @ObservationIgnored private var sleepChapterEnd: Double?
 
     /// The TV that plays this book instead of this phone (its name): the player here shows and controls what plays there.
     private(set) var tvName: String?
@@ -67,6 +69,11 @@ final class BookPlayer {
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
     @ObservationIgnored private var listened: Double = 0
+    /// Played or moved here since the last report. Without it there is nothing to say, and an old position
+    /// would undo what was heard on another device meanwhile.
+    @ObservationIgnored private var moved = false
+    /// Where playback last went on after ending too early.
+    @ObservationIgnored private var resumedAt: Double?
     @ObservationIgnored private var lastTick: Date?
     @ObservationIgnored private var lastSync = Date()
     @ObservationIgnored private var lastNowPlaying = Date.distantPast
@@ -101,6 +108,14 @@ final class BookPlayer {
             MainActor.assumeIsolated {
                 guard let self, (note.object as? AVPlayerItem) === self.player.currentItem else { return }
                 self.trackEnded()
+            }
+        }
+        // A stream that ran out and then lost its connection says so only this way
+        NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            MainActor.assumeIsolated {
+                guard let self, let failed = note.object as? AVPlayerItem, failed === self.player.currentItem, failed.status != .failed else { return }
+                self.failed(message)
             }
         }
         // The app may not get another chance to report where it stopped
@@ -156,7 +171,7 @@ final class BookPlayer {
         do {
             let new = try await library.startSession(item: item, episode: episode)
             guard !Task.isCancelled, self.item?.id == item else {
-                try? await library.syncSession(new.id, currentTime: new.currentTime, timeListened: 0, duration: new.duration, close: true)
+                try? await library.closeSession(new.id)
                 return
             }
             begin(new, itemId: item, at: at, autoplay: autoplay)
@@ -165,6 +180,8 @@ final class BookPlayer {
             isLoading = false
             lastError = error.userMessage
             if let message = error.userMessage { app?.notify(message) }
+            // A book that was already playing stays, paused at its spot: play tries again
+            if session != nil { player.pause(); return }
             self.item = nil
             self.episode = nil
         }
@@ -190,7 +207,7 @@ final class BookPlayer {
         Task { [weak self] in
             guard let new = try? await library.startSession(item: item, episode: episode) else { return }
             if self?.session?.id == local { self?.serverSession = new.id }
-            else { try? await library.syncSession(new.id, currentTime: new.currentTime, timeListened: 0, duration: new.duration, close: true) }
+            else { try? await library.closeSession(new.id) }
         }
     }
 
@@ -284,7 +301,7 @@ final class BookPlayer {
 
     /// The server forgets a session after a while (long pause, restart): ask for a new one and continue.
     private func failed(_ message: String?) {
-        guard let s = session, let item else { return }
+        guard let s = session, let item, !isLoading else { return } // one broken stream can report twice
         if retriedSession {
             player.pause()
             lastError = message
@@ -292,7 +309,7 @@ final class BookPlayer {
             return
         }
         retriedSession = true
-        session = nil
+        sync() // nothing heard gets lost if the new session doesn't come
         isLoading = true
         let at = position, episodeId = s.episodeId
         starting = Task { [weak self] in await self?.open(item: item.id, episode: episodeId, at: at, autoplay: true) }
@@ -300,12 +317,25 @@ final class BookPlayer {
 
     private func trackEnded() {
         guard let s = session else { return }
+        // Well before the end of the file: the stream broke off. Go on from there, once per spot (a length that is
+        // simply wrong ends at the same spot again)
+        let track = s.audioTracks[trackIndex]
+        if !s.isLocal, track.startOffset + track.duration - position > 10, resumedAt.map({ position > $0 + 5 }) ?? true {
+            resumedAt = position
+            loadTrack(containing: position, autoplay: true)
+            return
+        }
         if trackIndex + 1 < s.audioTracks.count {
             let next = s.audioTracks[trackIndex + 1]
+            // The chapter the sleep timer waits for ends with this file
+            let sleep = sleepAtChapterEnd && sleepChapterEnd.map { abs($0 - next.startOffset) < 2 } == true
             position = next.startOffset
-            loadTrack(containing: next.startOffset, autoplay: true)
+            moved = true
+            loadTrack(containing: next.startOffset, autoplay: !sleep)
+            if sleep { sleepFired() }
         } else {
             position = s.duration
+            moved = true
             close()
             Task { await library?.load(force: true) }
         }
@@ -351,6 +381,8 @@ final class BookPlayer {
             return
         }
         position = target
+        moved = true
+        sleepChapterEnd = nil // the chapter it is now
         let track = s.audioTracks[trackIndex]
         if target >= track.startOffset, target < track.startOffset + track.duration, player.currentItem != nil {
             player.seek(to: CMTime(seconds: target - track.startOffset, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -379,7 +411,7 @@ final class BookPlayer {
     }
     func setSleepAtChapterEnd() {
         if tvName != nil { app?.tv.command("bookSleep", ["mode": "chapter"]) }
-        sleepAtChapterEnd = true; sleepAt = nil
+        sleepAtChapterEnd = true; sleepChapterEnd = nil; sleepAt = nil
     }
     func cancelSleep() {
         if tvName != nil { app?.tv.command("bookSleep", ["minutes": 0]) }
@@ -401,6 +433,7 @@ final class BookPlayer {
         if player.timeControlStatus == .playing {
             if let lastTick { listened += now.timeIntervalSince(lastTick) }
             lastTick = now
+            moved = true
             position = s.audioTracks[trackIndex].startOffset + seconds
             if listened > 0, now.timeIntervalSince(lastSync) >= 15 { sync() }
             if now.timeIntervalSince(lastNowPlaying) >= 5 { updateNowPlaying() }
@@ -408,7 +441,10 @@ final class BookPlayer {
             lastTick = nil
         }
         if let sleepAt, now >= sleepAt { sleepFired() }
-        if sleepAtChapterEnd, isPlaying, let chapter, position >= chapter.end - 0.6 { sleepFired() }
+        if sleepAtChapterEnd, isPlaying {
+            if sleepChapterEnd == nil { sleepChapterEnd = chapter?.end }
+            if let end = sleepChapterEnd, position >= end - 0.6 { sleepFired() }
+        }
     }
 
     private func sleepFired() {
@@ -419,12 +455,26 @@ final class BookPlayer {
 
     func sync() {
         if tvName != nil { return } // the TV reports to the server
-        if let session { report(session, close: false) }
+        if moved, let session { report(session, close: false) }
     }
 
     /// Sends the position; what couldn't be sent is added to the next report. Allowed to finish in the background.
     private func report(_ s: ABSSession, close: Bool) {
         guard let library else { return }
+        // Both belong to the account it was heard with, which may no longer be the open one when the answer comes
+        let server = library.server, account = app?.currentId
+        guard moved else {
+            // Not played since the last report: end the session, but don't send the old position again
+            if close, let id = serverSession ?? (s.isLocal ? nil : s.id) {
+                Task {
+                    try? await library.closeSession(id, on: server)
+                    // It may have gone on elsewhere meanwhile: show that position
+                    if library.app?.currentId == account { await library.load(force: true) }
+                }
+            }
+            return
+        }
+        moved = false
         let amount = listened
         let at = position
         listened = 0
@@ -435,17 +485,17 @@ final class BookPlayer {
             return
         }
         let id = serverSession ?? s.id
-        let local = s.isLocal
         let background = UIApplication.shared.beginBackgroundTask(withName: "Audiobook progress")
         Task { [weak self] in
             do {
-                try await library.syncSession(id, currentTime: at, timeListened: amount, duration: s.duration, close: close)
+                try await library.syncSession(id, currentTime: at, timeListened: amount, duration: s.duration, close: close, on: server)
+                if library.app?.currentId == account { library.reached(item: s.libraryItemId, episode: s.episodeId) }
             } catch {
-                if local { library.saveProgress(item: s.libraryItemId, episode: s.episodeId, currentTime: at, duration: s.duration) }
+                library.saveProgress(item: s.libraryItemId, episode: s.episodeId, currentTime: at, duration: s.duration, account: account)
                 if !close { self?.listened += amount }
             }
             // "Continue listening" and the progress bars show the new position
-            if close { await library.load(force: true) }
+            if close, library.app?.currentId == account { await library.load(force: true) }
             if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
         }
     }

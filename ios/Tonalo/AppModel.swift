@@ -128,6 +128,7 @@ final class AppModel {
         defer { books.restore() } // finished background downloads may report in before any page opens
         downloads.reload()
         player.restore()
+        player.dj.accountChanged()
         #if DEBUG
         // Test hook: -demoRadio <genre> starts a genre radio, -demoRadio song one from a random song
         if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-demoRadio"), i + 1 < ProcessInfo.processInfo.arguments.count, let client {
@@ -175,16 +176,38 @@ final class AppModel {
                     return
                 }
                 if let problem = await dj.start(wish: arg("-demoDJWish")) { notify(problem); NSLog("DJ: %@", problem) }
+                // -demoDJSkip 3: the first songs of the set get skipped right away, the DJ should remember that
+                for _ in 0..<(Int(arg("-demoDJSkip") ?? "") ?? 0) { player.next(); try? await Task.sleep(for: .milliseconds(700)); NSLog("DJ skip: song %ld of %ld, playing %d", player.index + 1, player.queue.count, player.isPlaying ? 1 : 0) }
                 // -demoDJLow: jump near the end of the set, so the DJ has to ask for the next one
                 if args.contains("-demoDJLow") {
-                    player.jump(to: player.queue.count - 3)
+                    player.jump(to: player.queue.count - (Int(arg("-demoDJLow") ?? "") ?? 3))
                     try? await Task.sleep(for: .seconds(5))
-                    NSLog("DJ low: queue %ld, context %@", player.queue.count, player.context?.kind.rawValue ?? "-")
+                    NSLog("DJ low: queue %ld, context %@, last years %@", player.queue.count, player.context?.kind.rawValue ?? "-", player.queue.suffix(5).map { String($0.year ?? 0) }.joined(separator: " "))
                 }
                 if let how = arg("-demoDJChange") {
                     try? await Task.sleep(for: .seconds(4))
+                    // -demoDJAdded: two songs added with "Play Next" have to survive the change
+                    var added: [Song] = []
+                    if args.contains("-demoDJAdded") { added = (try? await client?.randomSongs(2)) ?? []; player.playNext(added) }
+                    defer { if !added.isEmpty { NSLog("DJ added kept: %d", Array(player.upNext.prefix(2)).map(\.id) == added.map(\.id) ? 1 : 0) } }
                     let problem = await dj.change(how == "more" ? .more : how == "mood" ? .mood : .wish(how))
                     NSLog("DJ change: %@ upNext %ld line %@", problem ?? "ok", player.upNext.count, dj.line ?? "-")
+                }
+            }
+        }
+        // Test hook: -demoListens 40 counts that many songs as heard, then logs the year every few seconds, to compare with the computer's
+        if let n = arg("-demoListens").flatMap(Int.init), let client {
+            Task {
+                let songs = (try? await client.randomSongs(25)) ?? []
+                for i in 0..<(songs.isEmpty ? 0 : n) { ListenLog.note(songs[i * i % songs.count], account: currentId, at: Date(timeIntervalSinceNow: -Double(n - i) * 700 - 5000)) }
+                tv.syncYear()
+                // -demoListensClear: cleared here, it has to be gone on the computer, too, and stay gone
+                if args.contains("-demoListensClear") { ListenLog.clear(currentId); tv.syncYear(after: 0) }
+                while true {
+                    let r = YearReview(year: Calendar.current.component(.year, from: Date()), listens: ListenLog.all(currentId))
+                    func text(_ l: [YearReview.Entry]) -> String { l.map { "\($0.title):\($0.plays)" }.joined(separator: ",") }
+                    NSLog("YEAR %@", "\(r.listens) \(r.minutes) [\(text(Array(r.topSongs.prefix(5))))] [\(text(r.topArtists))] [\(text(r.topAlbums))] [\(text(Array(r.topGenres.prefix(3))))] \(r.busiestMonth?.month ?? 0)")
+                    try? await Task.sleep(for: .seconds(5))
                 }
             }
         }
@@ -384,6 +407,7 @@ final class AppModel {
         accounts[i].salt = ""; accounts[i].token = ""
         accounts[i].username = books.username
         forgetMusicData(of: id)
+        player.dj.reload() // same account id, but its session is gone
         persist()
         downloads.reload()
         librarySync.show(id)
@@ -414,6 +438,7 @@ final class AppModel {
             downloads.reload()
             librarySync.show(id)
             player.restore()
+            player.dj.accountChanged()
             tv.accountChanged()
             jukeboxHost.accountChanged()
             checkRoute()
@@ -435,6 +460,7 @@ final class AppModel {
             downloads.reload()
             librarySync.show(currentId)
             player.restore()
+            player.dj.accountChanged()
             tv.accountChanged()
             checkRoute()
         }
@@ -444,6 +470,7 @@ final class AppModel {
     private func forgetMusicData(of id: UUID) {
         tv.revokeDJ(forAccount: id) // before the pairings go: they hold the keys that prove who asks
         UserDefaults.standard.removeObject(forKey: "queue." + id.uuidString)
+        UserDefaults.standard.removeObject(forKey: DJ.storageKey(id))
         UserDefaults.standard.removeObject(forKey: "scrobbles." + id.uuidString)
         UserDefaults.standard.removeObject(forKey: "queue.dismissed." + id.uuidString)
         UserDefaults.standard.removeObject(forKey: "server." + id.uuidString)

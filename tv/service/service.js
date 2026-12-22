@@ -84,7 +84,7 @@ function setState(s) {
 // Gäste der Jukebox sehen nicht, wessen Konto das ist – nur was läuft und wer gerade mit dabei ist
 function line(guest) {
   var s = Object.assign({}, state, { guests: guestNames() });
-  if (guest) { delete s.user; delete s.book; delete s.abs; s.jukebox = true; } // so weiß ein iPhone, dass es hier nur Gast sein kann
+  if (guest) { delete s.user; delete s.book; delete s.abs; delete s.dj; delete s.heard; s.jukebox = true; } // so weiß ein iPhone, dass es hier nur Gast sein kann
   s.sent = Date.now(); // mit „at“ zusammen rechnet das iPhone die Position aus, ohne dass beide Uhren stimmen müssen
   return 'data: ' + JSON.stringify(s) + '\n\n';
 }
@@ -259,8 +259,8 @@ function handle(req, res, body) {
     var p = parse(body);
     if (!pairing || Date.now() > pairing.until) return reply(res, 410, { error: 'expired' });
     // Der Code selbst geht nie übers Netz – nur ein Nachweis, dass das iPhone ihn kennt, über seinen öffentlichen Schlüssel
-    var pub = /^[0-9a-f]{130}$/.test(p.pub || '') ? Buffer.from(p.pub, 'hex') : null;
-    var proof = /^[0-9a-f]{64}$/.test(p.proof || '') ? Buffer.from(p.proof, 'hex') : null;
+    var pub = typeof p.pub === 'string' && /^[0-9a-f]{130}$/.test(p.pub) ? Buffer.from(p.pub, 'hex') : null;
+    var proof = typeof p.proof === 'string' && /^[0-9a-f]{64}$/.test(p.proof) ? Buffer.from(p.proof, 'hex') : null;
     var expect = pub && crypto.createHmac('sha256', pairing.code).update(pub).digest();
     if (!proof || !expect || !crypto.timingSafeEqual(proof, expect)) {
       // Raten lohnt nicht: nach fünf Fehlversuchen gilt der Code nicht mehr, nach 15 ist für 10 min Schluss
@@ -317,6 +317,19 @@ function handle(req, res, body) {
     djSave(given.off ? null : djClean(given), true);
     return reply(res, 200, { ok: true, dj: !!djCfg });
   }
+  // The own iPhone compares the year in music with this device. Question and answer are sealed like the DJ setup:
+  // what someone listens to must not be readable in the Wi-Fi. The app has the log, so the question goes there first.
+  if (req.method === 'POST' && path === '/year') {
+    if (!app) return reply(res, 503, { error: 'not running' });
+    if (who.guest) return reply(res, 403, { error: 'host only' });
+    var q = yearOpen(parse(body).box, who);
+    if (!q) return reply(res, 400, { error: 'bad box' });
+    if (Object.keys(yearAsked).length >= 8) return reply(res, 503, { error: 'busy' });
+    var ask = String(++yearCount);
+    yearAsked[ask] = { res: res, who: who, timer: setTimeout(function () { delete yearAsked[ask]; reply(res, 503, { error: 'no answer' }); }, 6000) };
+    send({ year: { ask: ask, account: tv.account, q: q } });
+    return;
+  }
   if (req.method === 'POST' && path === '/command') {
     if (!app) return reply(res, 503, { error: 'not running' });
     var cmd = parse(body);
@@ -330,6 +343,34 @@ function handle(req, res, body) {
   }
   reply(res, 404, { error: 'not found' });
 }
+
+// ---------- The year in music
+var yearAsked = {}, yearCount = 0;
+function yearKey(who) { return crypto.createHmac('sha256', Buffer.from(who.key, 'hex')).update('tonalo-year').digest(); }
+function yearOpen(box, who) {
+  if (typeof box !== 'string' || box.length < 40) return null;
+  try {
+    var raw = Buffer.from(box, 'base64');
+    var d = crypto.createDecipheriv('aes-256-gcm', yearKey(who), raw.slice(0, 12));
+    d.setAAD(Buffer.from(String(who.id), 'utf8'));
+    d.setAuthTag(raw.slice(raw.length - 16));
+    var v = JSON.parse(Buffer.concat([d.update(raw.slice(12, raw.length - 16)), d.final()]).toString('utf8'));
+    return v && typeof v === 'object' ? v : null;
+  } catch (e) { return null; }
+}
+function yearSeal(v, who) {
+  var iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', yearKey(who), iv);
+  c.setAAD(Buffer.from(who.id + ':answer', 'utf8')); // an answer can't be passed off as a question
+  return Buffer.concat([iv, c.update(JSON.stringify(v), 'utf8'), c.final(), c.getAuthTag()]).toString('base64');
+}
+service.register('year', function (msg) {
+  var p = msg.payload || {}, w = yearAsked[p.ask];
+  if (w) {
+    clearTimeout(w.timer); delete yearAsked[p.ask];
+    reply(w.res, 200, { box: yearSeal(p.answer || {}, w.who) });
+  }
+  msg.respond({ returnValue: true });
+});
 
 // ---------- DJ: ein KI-Modell stellt Sets aus der Bibliothek zusammen. Die Einrichtung kommt vom eigenen iPhone.
 // Der Schlüssel geht nur von hier aus an die feste Adresse seines Anbieters – nie an eine andere, auch nicht nach
@@ -469,8 +510,13 @@ function djAsk(system, user, cb) {
     var headers = { 'x-api-key': c.key, 'anthropic-version': '2026-10-21' };
     // Lehnt eine Sicherheitsprüfung fälschlich ab, versucht es der Anbieter im selben Aufruf mit einem anderen seiner Modelle
     if (c.model.indexOf('claude-haiku') !== 0) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
-    return djPost(u, '/v1/messages', headers, body, function (err, status, text) {
+    return djPost(u, '/v1/messages', headers, body, function answered(err, status, text) {
       if (err) return cb(err);
+      // Some models don't know "effort" or the fallback and turn the request down: once more without both
+      if (status === 400 && body.output_config.effort) {
+        delete body.output_config.effort; delete body.fallbacks; delete headers['anthropic-beta'];
+        return djPost(u, '/v1/messages', headers, body, answered);
+      }
       if (!(json = parsed(status, text))) return;
       if (json.stop_reason === 'refusal') return cb('refused');
       cb(null, (json.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text || ''; }).join(''));
@@ -553,6 +599,7 @@ service.register('djInfo', function (msg) {
   var acct = String((msg.payload && msg.payload.account) || '').slice(0, 80);
   if (!djStore() || !acct) return msg.respond({ returnValue: true, djInfo: null });
   var c = djStore().get(acct);
+  tv.account = acct;
   djCfg = c || null; // gehört zum Konto, das die Oberfläche gerade nennt
   msg.respond({ returnValue: true, djInfo: djPublic(c) });
 });
@@ -572,8 +619,9 @@ service.register('djModels', function (msg) {
 service.register('djClear', function (msg) {
   // Ein anderes Konto als das laufende wird entfernt (am PC liegt seine Einrichtung im Hauptprozess)
   var account = String((msg.payload && msg.payload.account) || '');
-  if (account && account !== tv.account) { if (djStore()) djStore().set(account, null); }
-  else djSave(null);
+  // current: the account that is open right now, also when this service was never told (hidden from iPhones)
+  if (account && account !== tv.account && !(msg.payload && msg.payload.current)) { if (djStore()) djStore().set(account, null); }
+  else { if (account) tv.account = account; djSave(null); }
   msg.respond({ returnValue: true });
 });
 
@@ -599,7 +647,13 @@ function startServer() {
     req.socket.setKeepAlive(true, 10000);
     var chunks = [], size = 0;
     req.on('data', function (c) { size += c.length; if (size > 2000000) req.destroy(); else chunks.push(c); });
-    req.on('end', function () { handle(req, res, Buffer.concat(chunks).toString('utf8')); });
+    // Browsers send an Origin with a website's requests, the apps never do: websites have no business here
+    if (req.headers.origin) { reply(res, 403, { error: 'origin' }); req.resume(); return; }
+    req.on('end', function () {
+      // A malformed request must not end the service
+      try { handle(req, res, Buffer.concat(chunks).toString('utf8')); }
+      catch (e) { console.error('handle', e); try { if (!res.headersSent) reply(res, 400, { error: 'bad request' }); else res.end(); } catch (x) { /* connection already gone */ } }
+    });
   });
   server.on('error', function (e) {
     console.error('server', e); server = null;

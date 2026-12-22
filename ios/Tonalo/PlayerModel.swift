@@ -21,10 +21,17 @@ final class PlayerModel {
 
     private(set) var queue: [Song] = []
     private(set) var index = -1
-    /// End of the songs added with "play next": they line up behind each other, before the rest of the album or playlist.
+    /// The songs added with "play next", `queue[addedStart..<addedEnd]`: they line up behind each other, before the rest
+    /// of the album or playlist. After going back to an earlier song they may lie further ahead.
+    private var addedStart = 0
     private var addedEnd = 0
+    private func inAdded(_ i: Int) -> Bool { i >= addedStart && i < addedEnd }
     /// How many songs added with "play next" are still ahead, right after the current one.
-    var addedCount: Int { max(0, min(addedEnd, queue.count) - index - 1) }
+    var addedCount: Int { inAdded(index + 1) ? min(addedEnd, queue.count) - index - 1 : 0 }
+    /// Goes up with every song or station that loads, so an answer that took long notices something else plays by now.
+    @ObservationIgnored private var loads = 0
+    /// Goes up when something new is started, not when a queue moves on.
+    @ObservationIgnored private(set) var starts = 0
     private(set) var isPlaying = false
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
@@ -193,6 +200,7 @@ final class PlayerModel {
             app?.notify(String(localized: "Added to the Jukebox"))
             return
         }
+        starts += 1
         PlayHistory.note(context, account: app?.currentId)
         if tvName != nil { tv?.play(songs, from: start, shuffled: shuffled, context: context); return }
         self.context = context
@@ -337,7 +345,8 @@ final class PlayerModel {
     func playNext(_ songs: [Song]) {
         if tvName != nil { addOnTV(songs, next: true); return }
         guard !queue.isEmpty else { return play(songs) }
-        let at = min(max(index + 1, addedEnd), queue.count)
+        let at = min(inAdded(index + 1) ? addedEnd : index + 1, queue.count)
+        if at == index + 1 { addedStart = at }
         queue.insert(contentsOf: songs, at: at)
         addedEnd = at + songs.count
         original?.append(contentsOf: songs)
@@ -374,8 +383,10 @@ final class PlayerModel {
         // On the TV, the new set takes the place of what was queued there – not just added at the end
         if tvName != nil, !tvGuest, current != nil { return tv?.replaceUpNext(songs, dj: context?.kind == .dj) ?? () }
         guard tvName == nil, queue.indices.contains(index) else { return enqueue(songs) }
-        addedEnd = 0
-        queue.removeSubrange((index + 1)...)
+        // What the listener put in line with "Play Next" stays there, the DJ goes on after it
+        let keep = index + 1 + addedCount
+        if keep == index + 1 { addedEnd = 0 }
+        queue.removeSubrange(keep...)
         queue.append(contentsOf: songs)
         original = nil
         shuffle = false
@@ -411,6 +422,7 @@ final class PlayerModel {
     func moveUpNext(from source: IndexSet, to destination: Int) {
         guard tvName == nil else { return }
         let base = index + 1
+        if !inAdded(base) { addedEnd = 0 } // added songs further ahead: they may be torn apart now
         queue.move(fromOffsets: IndexSet(source.map { $0 + base }), toOffset: destination + base)
         persist()
         if isPlaying { preload() }
@@ -421,7 +433,7 @@ final class PlayerModel {
         let gone = queue.remove(at: i)
         if let k = original?.firstIndex(where: { $0.id == gone.id }) { original?.remove(at: k) } // or it would come back when shuffle goes off
         if i < index { index -= 1 }
-        if i < addedEnd { addedEnd -= 1 }
+        if i < addedEnd { addedEnd -= 1; if i < addedStart { addedStart -= 1 } }
         persist()
         if isPlaying { preload() }
     }
@@ -439,8 +451,9 @@ final class PlayerModel {
         // What the radio learns: played to the end, or skipped within the first 30 seconds
         if let cur = current {
             if auto { radio.listened(cur) } else if position < 30, context?.kind == .radio { radio.skipped(cur) }
-            if context?.kind == .dj { if auto || position >= 30 { dj.listened(cur) } else { dj.skipped(cur) } }
+            if context?.kind == .dj { if auto || position >= 30 { dj.listened(cur, liked: auto && position >= 30) } else { dj.skipped(cur) } }
         }
+        if !auto, context?.kind == .dj, index == queue.count - 1, repeatMode != .all, dj.ready { dj.another(); return }
         guard let i = nextIndex(auto: auto) else {
             if auto, app?.autoplay == true { autoplay() } else { player.pause() }
             return
@@ -489,7 +502,6 @@ final class PlayerModel {
         if station != nil { switchStation(by: -1); return }
         guard !queue.isEmpty else { return }
         if position > 3 { seek(to: 0); return }
-        if index == 0 { addedEnd = 0 }
         index = index > 0 ? index - 1 : (repeatMode == .all ? queue.count - 1 : 0)
         load(autoplay: true)
     }
@@ -510,7 +522,8 @@ final class PlayerModel {
             return
         }
         guard current != nil else { return }
-        if player.currentItem == nil { load(autoplay: true, startAt: position); return }
+        // Nothing loaded, or it failed to load (no connection): playing needs a fresh start
+        if player.currentItem == nil || player.currentItem?.status == .failed { errorStreak = 0; load(autoplay: true, startAt: position); return }
         if isPlaying { endFade(); player.pause(); persist(); syncToServer(force: true) } else { app?.bookPlayer.close(); remoteOffer = nil; activateSession(); player.play(); preload() }
     }
 
@@ -655,8 +668,8 @@ final class PlayerModel {
         // While the TV played, the queue here is the TV's – this phone's own was saved when the TV took over
         let mirrored = tvName != nil
         endTV()
+        if mirrored { queue = [] } else { persist() } // before the station is gone: its running time is not the song's position
         leaveStation()
-        if mirrored { queue = [] } else { persist() }
         endFade()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -692,8 +705,9 @@ final class PlayerModel {
         endSmart()
         addedEnd = 0; queue = s.queue
         smartIds = Set(s.smartIds ?? []) // the marks come back; whether it still weaves does not
-        index = queue.indices.contains(s.index) ? s.index : (queue.isEmpty ? -1 : 0)
-        let fresh = Date().timeIntervalSince(s.savedAt ?? .distantPast) < Self.resumeWindow
+        let known = queue.indices.contains(s.index)
+        index = known ? s.index : (queue.isEmpty ? -1 : 0)
+        let fresh = known && Date().timeIntervalSince(s.savedAt ?? .distantPast) < Self.resumeWindow
         position = fresh ? s.position : 0
         positionMovedAt = fresh ? (s.savedAt ?? .now) : .now
         lastSavedPosition = position
@@ -709,7 +723,9 @@ final class PlayerModel {
         guard tvName == nil, let key = storageKey else { return }
         if sync { localChange = .now }
         if position != lastSavedPosition { lastSavedPosition = position; positionMovedAt = .now }
-        let s = Saved(queue: Array(queue.prefix(1000)), index: index, position: station == nil ? position : queuePosition, repeatMode: repeatMode, shuffle: shuffle,
+        // At most 1000 songs, the ones around the current one
+        let first = queue.count > 1000 ? max(0, min(index - 200, queue.count - 1000)) : 0
+        let s = Saved(queue: Array(queue.dropFirst(first).prefix(1000)), index: index < 0 ? index : index - first, position: station == nil ? position : queuePosition, repeatMode: repeatMode, shuffle: shuffle,
                       context: context, changed: localChange, savedAt: positionMovedAt,
                       smartIds: smartIds.isEmpty ? nil : Array(smartIds))
         UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key)
@@ -796,6 +812,7 @@ final class PlayerModel {
 
     private func load(autoplay: Bool, startAt: Double = 0, fadeIn: Double = 0) {
         guard tvName == nil, let song = current, let client = app?.client else { return }
+        loads += 1
         if autoplay { app?.bookPlayer.close() }
         if resumedId != song.id || startAt <= 1 { resumedId = nil } // another song, or this one from the start
         leaveStation()
@@ -881,10 +898,12 @@ final class PlayerModel {
 
     /// The queue played to its end: similar songs follow, as a radio – unless nothing fitting comes back.
     private func autoplay() {
-        let played = queue
+        let played = queue, before = loads
         Task {
             let songs = await radio.continueAfter(played)
-            guard queue == played, station == nil, !songs.isEmpty else { player.pause(); return }
+            // Something else was started or added while the server was asked: leave that alone
+            guard loads == before, queue == played, station == nil, tvName == nil, app?.bookPlayer.isPlaying != true else { return }
+            guard !songs.isEmpty else { player.pause(); return }
             context = .init(kind: .radio, name: String(localized: "Autoplay"))
             original = nil
             shuffle = false
@@ -977,6 +996,8 @@ final class PlayerModel {
             persist()
             return
         }
+        // Without a connection only a downloaded song further on is worth skipping to; otherwise stay here, play tries again
+        if app?.isOnline == false, !queue.dropFirst(index + 1).contains(where: { app?.downloads.localURL($0.id) != nil }) { return }
         if errorStreak < 3 && queue.count > 1 { next(auto: true) }
     }
 
@@ -1008,9 +1029,10 @@ final class PlayerModel {
         if let song = current, !scrobbled, duration >= 30, heard >= min(duration / 2, 240) {
             scrobbled = true
             ListenLog.note(song, account: app?.currentId)
+            app?.tv.syncYear()
             if app?.scrobble == true, let client = app?.client {
-                let playedAt = Date()
-                Task { if !(await client.scrobble(song.id, submission: true, time: playedAt)) { queueScrobble(song.id, at: playedAt) } }
+                let playedAt = Date(), key = scrobbleKey
+                Task { if !(await client.scrobble(song.id, submission: true, time: playedAt)) { queueScrobble(song.id, at: playedAt, key: key) } }
             }
         }
         if Int(seconds) % 10 == 0 { persist() }
@@ -1025,19 +1047,20 @@ final class PlayerModel {
     private struct PendingScrobble: Codable { var id: String; var time: Date }
     private var scrobbleKey: String? { app?.current.map { "scrobbles." + $0.id.uuidString } }
 
-    private func pendingScrobbles() -> [PendingScrobble] {
-        guard let key = scrobbleKey, let data = UserDefaults.standard.data(forKey: key) else { return [] }
+    /// `key`: the account it was heard with. Sending takes a while, and another one may be open by then.
+    private func pendingScrobbles(_ key: String?) -> [PendingScrobble] {
+        guard let key, let data = UserDefaults.standard.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([PendingScrobble].self, from: data)) ?? []
     }
 
-    private func savePending(_ list: [PendingScrobble]) {
-        guard let key = scrobbleKey else { return }
+    private func savePending(_ list: [PendingScrobble], _ key: String?) {
+        guard let key else { return }
         UserDefaults.standard.set(try? JSONEncoder().encode(Array(list.suffix(500))), forKey: key)
     }
 
     /// Played without network: remember it and send it with the original time once the server is reachable.
-    private func queueScrobble(_ id: String, at time: Date) {
-        savePending(pendingScrobbles() + [PendingScrobble(id: id, time: time)])
+    private func queueScrobble(_ id: String, at time: Date, key: String?) {
+        savePending(pendingScrobbles(key) + [PendingScrobble(id: id, time: time)], key)
     }
 
     @ObservationIgnored private var flushingScrobbles = false
@@ -1045,19 +1068,21 @@ final class PlayerModel {
     /// Sends what was played without a connection. One run at a time, and what was added while it ran is kept.
     func flushScrobbles() async {
         guard !flushingScrobbles, let client = app?.client else { return }
-        let batch = pendingScrobbles()
+        let key = scrobbleKey
+        let batch = pendingScrobbles(key)
         guard !batch.isEmpty else { return }
         flushingScrobbles = true
         defer { flushingScrobbles = false }
         var left: [PendingScrobble] = []
         for p in batch where !(await client.scrobble(p.id, submission: true, time: p.time)) { left.append(p) }
-        let added = pendingScrobbles().filter { n in !batch.contains { $0.id == n.id && $0.time == n.time } }
-        savePending(left + added)
+        let added = pendingScrobbles(key).filter { n in !batch.contains { $0.id == n.id && $0.time == n.time } }
+        savePending(left + added, key)
     }
 
     // MARK: Radio stations
 
     func play(_ station: Station, in list: [Station]) {
+        loads += 1; starts += 1
         if tvGuest { return hostOnly() }
         if tvName != nil { tv?.play(station, in: list); return }
         app?.bookPlayer.close()
@@ -1178,6 +1203,7 @@ final class PlayerModel {
         shuffle = s.shuffle ?? false
         repeatMode = RepeatMode(rawValue: s.repeat ?? "") ?? .off
         context = s.context.map { Context(kind: Context.Kind(rawValue: $0.kind ?? "") ?? .mix, id: $0.id, name: $0.name ?? "") }
+        if context?.kind == .dj, let session = s.dj { dj.mirror(session) }
         tvTick()
         updateNowPlaying()
     }
@@ -1198,9 +1224,14 @@ final class PlayerModel {
         station = nil
         isPlaying = false
         // A guest goes back to its own music (or none); the own TV's music stays here, paused, to go on with
-        if !guest, st == nil, current != nil { persist(sync: false); return }
+        if !guest, st == nil, current != nil {
+            persist(sync: false)
+            context?.kind == .dj ? dj.save() : dj.reload()
+            return
+        }
         addedEnd = 0; queue = []; index = -1; position = 0; duration = 0; original = nil; context = nil; shuffle = false; repeatMode = .off
         restore()
+        dj.reload()
     }
 
     /// The other way round: what plays here goes on on the own TV, from the same spot. The TV takes over
@@ -1233,6 +1264,7 @@ final class PlayerModel {
         let st = station, at = position
         endTV()
         station = nil
+        context?.kind == .dj && st == nil ? dj.save() : dj.reload() // a DJ session goes on here with its wish
         // The station's time isn't a position in the queue – that one starts over when the station ends
         if let st { position = 0; play(st, in: [st]); return }
         guard current != nil else { restore(); return }

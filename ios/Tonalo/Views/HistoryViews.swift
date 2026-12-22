@@ -8,7 +8,7 @@ struct HistoryArt: View {
     }
 }
 
-/// The songs heard on this iPhone, newest first, grouped by day. From `ListenLog`, so it works offline too.
+/// The songs heard on this iPhone and the own devices, newest first, grouped by day. From `ListenLog`, so it works offline too.
 struct HistoryView: View {
     @Environment(AppModel.self) private var app
     @State private var entries: [(song: Song, at: Date)] = []
@@ -37,7 +37,7 @@ struct HistoryView: View {
             }
         } content: {
             if songs.isEmpty {
-                Text("Songs you listen to on this iPhone show up here.")
+                Text("Songs you listen to on this iPhone and your paired devices show up here.")
                     .font(.system(size: 15)).foregroundStyle(Color.subtle).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(40)
             }
@@ -51,9 +51,9 @@ struct HistoryView: View {
             }
         }
         .confirmationDialog("Clear history?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear history", role: .destructive) { ListenLog.clear(app.currentId); reload() }
+            Button("Clear history", role: .destructive) { ListenLog.clear(app.currentId); app.tv.syncYear(after: 0); reload() }
         } message: {
-            Text("Recently played and your year in review start again from zero. Nothing changes on the server.")
+            Text("Recently played and your year in review start again from zero, on your paired devices too. Nothing changes on the server.")
         }
         .onAppear(perform: reload)
         // A song counted while the page is open moves to the top
@@ -85,6 +85,7 @@ struct HistoryView: View {
 
 struct YearReviewView: View {
     @Environment(AppModel.self) private var app
+    @State private var work: Task<Void, Never>?
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var listens: [Listen] = []
     /// Worked out when the listens or the year change, not on every redraw: a year can hold thousands of listens.
@@ -131,7 +132,7 @@ struct YearReviewView: View {
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: ListenLog.changed)) { _ in reload() }
         .onChange(of: app.currentId) { reload() }
-        .onChange(of: year) { computed = YearReview(year: year, listens: listens) }
+        .onChange(of: year) { count() }
         .fullScreenCover(item: $launch) { YearStoryView(review: $0.review, name: app.storyName) }
         .task(id: app.currentId) {
             serverTop = [] // not the last account's albums while the new ones load
@@ -140,7 +141,17 @@ struct YearReviewView: View {
     }
 
     private func reload() {
-        listens = ListenLog.all(app.currentId)
+        work?.cancel()
+        let account = app.currentId
+        work = Task {
+            let all = await ListenLog.load(account) // read off the main thread, it can be a few megabytes
+            guard !Task.isCancelled, app.currentId == account else { return }
+            show(all)
+        }
+    }
+
+    private func show(_ all: [Listen]) {
+        listens = all
         let counted = YearReview.years(in: listens)
         years = Set(counted + [Calendar.current.component(.year, from: Date())]).sorted(by: >)
         // First the newest year with listens (last year in early January), and never a year this account doesn't have
@@ -148,7 +159,17 @@ struct YearReviewView: View {
             // In the tile's months the same year as the tile (last year in January), else the newest one
             year = YearStoryTile.season.flatMap { counted.contains($0) ? $0 : nil } ?? newest
         }
-        computed = YearReview(year: year, listens: listens)
+        count()
+    }
+
+    /// Off the main thread too: a year can be tens of thousands of songs.
+    private func count() {
+        work?.cancel()
+        let year = year, listens = listens
+        work = Task {
+            let review = await Task.detached { YearReview(year: year, listens: listens) }.value
+            if !Task.isCancelled { computed = review }
+        }
     }
 
     // MARK: Parts
@@ -314,8 +335,8 @@ struct YearReviewView: View {
     private func footnote(_ r: YearReview) -> String {
         // "Since" only when counting began during this year, not on January 1st of a year that was counted all along
         if let start = listens.first?.at, Calendar.current.component(.year, from: start) == r.year {
-            return String(localized: "Counted on this iPhone since \(start.formatted(date: .long, time: .omitted)). Songs played on the TV or other devices are not included. Stays on this iPhone.")
+            return String(localized: "Counted on this iPhone and your paired devices since \(start.formatted(date: .long, time: .omitted)). Stays on your devices.")
         }
-        return String(localized: "Counted on this iPhone only. Songs played on the TV or other devices are not included. Stays on this iPhone.")
+        return String(localized: "Counted on this iPhone and your paired devices. Stays on your devices.")
     }
 }

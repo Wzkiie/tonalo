@@ -15,6 +15,7 @@ struct AlbumCard: View {
             .frame(width: width.map { $0 * Theme.shared.coverSize.scale })
         }
         .buttonStyle(.plain)
+        .contextMenu { AlbumMenu(album: album) }
     }
 }
 
@@ -230,6 +231,75 @@ struct SongMenu<Label: View>: View {
 }
 
 /// Actions for a single song (context menu and "…" button).
+/// Long press on an album, wherever it's listed.
+struct AlbumMenu: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.ui) private var ui
+    let album: Album
+
+    var body: some View {
+        CollectionMenuItems(name: album.name, context: .init(kind: .album, id: album.id, name: album.name), songs: { await full()?.song },
+                            download: app.downloads.index.albums[album.id] != nil ? nil : { if let a = await full() { app.downloads.downloadAlbum(a) } })
+        if let artistId = album.artistId {
+            Button { ui.open(.artist(artistId)) } label: { Label("Go to artist", systemImage: "music.mic") }
+        }
+    }
+
+    /// Lists only know the album, its songs come from the server – or from the downloads without a connection.
+    private func full() async -> Album? {
+        if let fresh = try? await app.client?.album(album.id) { return fresh }
+        return app.downloads.index.albums[album.id]
+    }
+}
+
+/// Long press on a playlist, wherever it's listed.
+struct PlaylistMenu: View {
+    @Environment(AppModel.self) private var app
+    let playlist: Playlist
+
+    var body: some View {
+        CollectionMenuItems(name: playlist.name, context: .init(kind: .playlist, id: playlist.id, name: playlist.name), songs: { await full()?.entry },
+                            download: app.downloads.index.playlists[playlist.id] != nil ? nil : { if let p = await full() { app.downloads.downloadPlaylist(p) } })
+    }
+
+    private func full() async -> Playlist? {
+        if let fresh = try? await app.client?.playlist(playlist.id) { return fresh }
+        return app.downloads.index.playlists[playlist.id]
+    }
+}
+
+/// What can be done with all songs of an album or playlist without opening it. The songs load when something is chosen.
+private struct CollectionMenuItems: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.ui) private var ui
+    let name: String
+    let context: PlayerModel.Context
+    let songs: () async -> [Song]?
+    /// Nil when it's downloaded already.
+    let download: (() async -> Void)?
+
+    var body: some View {
+        Button { with { app.player.play($0, context: context) } } label: { Label("Play", systemImage: "play.fill") }
+        Button { with { app.player.play($0, shuffled: true, context: context) } } label: { Label("Shuffle", systemImage: "shuffle") }
+        Button { with { app.player.playNext($0) } } label: { Label("Play next", systemImage: "text.insert") }
+        Button { with { app.player.enqueue($0) } } label: { Label("Add to queue", systemImage: "text.append") }
+        Button { with { ui.addToPlaylist($0) } } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        if let download {
+            Button { with { _ in Task { await download() } } } label: { Label("Download", systemImage: "arrow.down.circle") }
+        }
+    }
+
+    /// The menu closes right away, so say when the songs can't be had.
+    private func with(_ action: @escaping ([Song]) -> Void) {
+        let account = app.currentId
+        Task {
+            let found = await songs() ?? []
+            guard app.currentId == account else { return }
+            if found.isEmpty { app.notify(String(localized: "Couldn’t load the songs.")) } else { action(found) }
+        }
+    }
+}
+
 struct SongMenuItems: View {
     @Environment(AppModel.self) private var app
     @Environment(\.ui) private var ui

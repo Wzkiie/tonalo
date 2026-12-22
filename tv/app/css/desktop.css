@@ -120,6 +120,7 @@ html.desktop #mp-dj.dj-busy .ic { animation: dj-pulse 1.2s ease-in-out infinite;
 #dj-panel .djp-chips { display: flex; flex-wrap: wrap; gap: 12px; }
 #dj-panel .djp-chip { display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
 #dj-panel .djp-chip .ic { width: 22px; height: 22px; }
+#dj-panel .djp-chip.on { background: var(--accent); color: #000; max-width: 100%; }
 #dj-panel .djp-chip:hover { background: rgba(255, 255, 255, .2); }
 #dj-panel.busy .djp-chip { opacity: .45; pointer-events: none; }
 #dj-panel .djp-wish { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 8px 8px 8px 24px; border-radius: 999px; background: rgba(255, 255, 255, .1); }

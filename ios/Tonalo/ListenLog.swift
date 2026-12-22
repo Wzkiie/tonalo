@@ -4,6 +4,11 @@ import Foundation
 struct Listen: Codable, Hashable {
     var song: Song
     var at: Date
+
+    /// A listen is a song and a whole second, on every device.
+    var second: Int { Int(at.timeIntervalSince1970.rounded(.down)) }
+    var key: String { "\(song.id)|\(second)" }
+    var day: Int { Int((Double(second) / 86400).rounded(.down)) }
 }
 
 /// One listen that can't be read (say, after a change to `Song`) must not take the others with it.
@@ -12,12 +17,13 @@ private struct LossyListen: Decodable {
     init(from decoder: Decoder) throws { listen = try? Listen(from: decoder) }
 }
 
-/// Every song heard on this iPhone, for "Recently played" and the year in review. Stays on this iPhone (per account,
-/// in a file left out of backups) and is never sent anywhere. Only this year and last year are kept.
+/// Every song heard on this iPhone and on the own paired devices, for "Recently played" and the year in review. Kept per
+/// account, in a file left out of backups; it only goes to the own paired computer (see `TVLink.syncYear`), nowhere else.
+/// Only this year and last year are kept.
 @MainActor
 enum ListenLog {
     /// Far more than a year of heavy listening; only a safety net for the file size.
-    private static let limit = 40_000
+    private static let limit = 60_000
     /// The log of the account last read, so the list doesn't read the file on every look.
     private static var cache: (account: UUID, listens: [Listen])?
     /// Goes up when a log is forgotten, so a read ahead that was on its way can't bring it back.
@@ -118,12 +124,57 @@ enum ListenLog {
 
     static func clear(_ account: UUID?) {
         guard let account else { return }
-        save([], account: account)
+        clear(account, upTo: Int(Date().timeIntervalSince1970))
+    }
+
+    // MARK: Comparing with the own devices
+
+    /// When the history was cleared, here or on another own device (seconds since 1970). Without it, the next comparison
+    /// would bring everything back.
+    static func cleared(_ account: UUID) -> Int { UserDefaults.standard.integer(forKey: "listens.cleared." + account.uuidString) }
+
+    static func clear(_ account: UUID, upTo time: Int) {
+        let time = min(time, Int(Date().timeIntervalSince1970))
+        guard time > cleared(account) else { return }
+        UserDefaults.standard.set(time, forKey: "listens.cleared." + account.uuidString)
+        save(all(account).filter { $0.second > time }, account: account)
+    }
+
+    /// Number of listens and a checksum for each day (UTC), so only days that differ are sent. The same in yearlog.js.
+    nonisolated static func days(_ listens: [Listen], from first: Int) -> [Int: [Int]] {
+        var out: [Int: [Int]] = [:], seen: Set<String> = []
+        for l in listens where l.day >= first && seen.insert(l.key).inserted {
+            var h: UInt32 = 2_166_136_261
+            for unit in l.key.utf16 { h = (h ^ UInt32(unit)) &* 16_777_619 }
+            let old = out[l.day] ?? [0, 0]
+            out[l.day] = [old[0] + 1, (old[1] + Int(h)) % 4_294_967_296]
+        }
+        return out
+    }
+
+    /// The beginning of last year: nothing older is kept.
+    static var oldest: Date {
+        let cal = Calendar.current
+        return cal.date(from: DateComponents(year: cal.component(.year, from: Date()) - 1, month: 1, day: 1)) ?? .distantPast
+    }
+
+    /// Adds what was heard on another own device. Returns how many were new.
+    @discardableResult
+    static func merge(_ listens: [Listen], account: UUID) -> Int {
+        var list = all(account), have = Set(list.map(\.key))
+        let from = Int(oldest.timeIntervalSince1970), until = Int(Date().timeIntervalSince1970) + 600, cleared = cleared(account)
+        let fresh = listens.filter { $0.second >= from && $0.second <= until && $0.second > cleared && have.insert($0.key).inserted }
+        guard !fresh.isEmpty else { return 0 }
+        list = (list + fresh).sorted { $0.at < $1.at }
+        if list.count > limit { list.removeFirst(list.count - limit) }
+        save(list, account: account)
+        return fresh.count
     }
 
     static func forget(_ account: UUID) {
         if cache?.account == account { cache = nil }
         generation += 1
+        UserDefaults.standard.removeObject(forKey: "listens.cleared." + account.uuidString)
         let url = file(account)
         writer.async {
             try? FileManager.default.removeItem(at: url)
@@ -203,7 +254,21 @@ struct YearReview {
     let listener: Listener
 
     init(year: Int, listens all: [Listen], calendar: Calendar = .current) {
-        let list = all.filter { calendar.component(.year, from: $0.at) == year }
+        var list = all.filter { calendar.component(.year, from: $0.at) == year }.sorted { $0.at < $1.at }
+        // What the song said when it was last heard counts for all its listens – tags get corrected on the server
+        let newest = Dictionary(list.map { ($0.song.id, $0.song) }, uniquingKeysWith: { $1 })
+        for i in list.indices { list[i].song = newest[list[i].song.id] ?? list[i].song }
+        // A song that moved to another device half-way can count on both: the same song again sooner than it could have
+        // counted again is one listen
+        var last: [String: Int] = [:]
+        list = list.filter { l in
+            if let before = last[l.song.id], Double(l.second - before) < min(Double(l.song.duration ?? 0) / 2, 240) - 2 { return false }
+            last[l.song.id] = l.second
+            return true
+        }
+        // Older entries from the computer have no artist id: they go by the name
+        let ids = Dictionary(list.compactMap { l in l.song.artist.flatMap { a in l.song.artistId.map { (a, $0) } } }, uniquingKeysWith: { $1 })
+        for i in list.indices where list[i].song.artistId == nil { list[i].song.artistId = list[i].song.artist.flatMap { ids[$0] } }
         self.year = year
         listens = list.count
         let seconds = list.reduce(0) { $0 + ($1.song.duration ?? 0) }

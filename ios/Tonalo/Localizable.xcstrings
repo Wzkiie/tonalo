@@ -190,6 +190,16 @@
         }
       }
     },
+    "A DJ that listens to you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein DJ, der auf dich hört"
+          }
+        }
+      }
+    },
     "A Radio tab, colorful mixes, and shuffle, repeat and the heart show when they're on. A song that drops out goes on where it stopped." : {
       "localizations" : {
         "de" : {
@@ -550,22 +560,22 @@
         }
       }
     },
-    "Counted on this iPhone only. Songs played on the TV or other devices are not included. Stays on this iPhone." : {
+    "Counted on this iPhone and your paired devices. Stays on your devices." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur auf diesem iPhone gezählt. Songs vom TV oder anderen Geräten sind nicht dabei. Bleibt auf diesem iPhone."
+            "value" : "Auf diesem iPhone und deinen gekoppelten Geräten gezählt. Bleibt auf deinen Geräten."
           }
         }
       }
     },
-    "Counted on this iPhone since %@. Songs played on the TV or other devices are not included. Stays on this iPhone." : {
+    "Counted on this iPhone and your paired devices since %@. Stays on your devices." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem iPhone gezählt seit %@. Songs vom TV oder anderen Geräten sind nicht dabei. Bleibt auf diesem iPhone."
+            "value" : "Auf diesem iPhone und deinen gekoppelten Geräten gezählt seit %@. Bleibt auf deinen Geräten."
           }
         }
       }
@@ -746,6 +756,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trennen"
+          }
+        }
+      }
+    },
+    "Disconnect the audiobook server?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hörbuch-Server trennen?"
           }
         }
       }
@@ -946,6 +966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jukebox starten"
+          }
+        }
+      }
+    },
+    "It gets to know you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er lernt dich kennen"
           }
         }
       }
@@ -1320,6 +1350,16 @@
         }
       }
     },
+    "One year in music on all devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Musikjahr auf allen Geräten"
+          }
+        }
+      }
+    },
     "PLAYING FROM RECENTLY PLAYED" : {
       "localizations" : {
         "de" : {
@@ -1350,32 +1390,92 @@
         }
       }
     },
-    "Recently played and your year in review start again from zero. Nothing changes on the server." : {
+    "Rarely played" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Zuletzt gespielt“ und dein Jahresrückblick beginnen wieder bei null. Auf dem Server ändert sich nichts."
+            "value" : "Selten gehört"
           }
         }
       }
     },
-    "Songs heard on this iPhone" : {
+    "Recently played and your year in review start again from zero, on your paired devices too. Nothing changes on the server." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem iPhone gehört"
+            "value" : "„Zuletzt gespielt“ und dein Jahresrückblick beginnen wieder bei null, auch auf deinen gekoppelten Geräten. Auf dem Server ändert sich nichts."
           }
         }
       }
     },
-    "Songs you listen to on this iPhone show up here." : {
+    "Removes the wish" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Songs, die du auf diesem iPhone hörst, erscheinen hier."
+            "value" : "Entfernt den Wunsch"
+          }
+        }
+      }
+    },
+    "Search shows the best matches further up, albums too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Suche zeigt die besten Treffer weiter oben, auch bei Alben."
+          }
+        }
+      }
+    },
+    "Songs heard on your devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf deinen Geräten gehört"
+          }
+        }
+      }
+    },
+    "Songs you listen to on this iPhone and your paired devices show up here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs, die du auf diesem iPhone und deinen gekoppelten Geräten hörst, erscheinen hier."
+          }
+        }
+      }
+    },
+    "Start DJ with a wish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DJ mit Wunsch starten"
+          }
+        }
+      }
+    },
+    "The DJ is choosing…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der DJ wählt aus …"
+          }
+        }
+      }
+    },
+    "The DJ picks more of what you love and play a lot, and less of what you keep skipping. What it learns from skipping stays on your device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der DJ nimmt mehr von dem, was du liebst und oft hörst, und weniger von dem, was du überspringst. Was er aus dem Überspringen lernt, bleibt auf deinem Gerät."
           }
         }
       }
@@ -2110,6 +2210,26 @@
         }
       }
     },
+    "Top results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top-Treffer"
+          }
+        }
+      }
+    },
+    "Top results first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top-Treffer zuerst"
+          }
+        }
+      }
+    },
     "Top songs" : {
       "localizations" : {
         "de" : {
@@ -2170,6 +2290,16 @@
         }
       }
     },
+    "Wishes like “80s”, a genre or “only” one artist now decide which songs are played, set after set. Sets are longer and repeat less, and you can start right with a mood." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wünsche wie „80er“, ein Genre oder „nur“ ein Künstler bestimmen jetzt, welche Songs laufen, Set für Set. Die Sets sind länger und wiederholen sich weniger, und du kannst direkt mit einer Stimmung starten."
+          }
+        }
+      }
+    },
     "Wrong user name or password." : {
       "localizations" : {
         "de" : {
@@ -2210,6 +2340,16 @@
         }
       }
     },
+    "You don't have enough favorites for that yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dafür hast du noch zu wenige Favoriten."
+          }
+        }
+      }
+    },
     "Your %@ in music" : {
       "localizations" : {
         "de" : {
@@ -2236,6 +2376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Favoriten in der Bibliothek"
+          }
+        }
+      }
+    },
+    "Your iPhone compares what you heard with your paired computer and TV, encrypted in your home network. iPhone and computer show the same year. Needs Tonalo 1.12 there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iPhone gleicht mit deinem gekoppelten Computer und TV ab, was du gehört hast, verschlüsselt im Heimnetz. iPhone und Computer zeigen dasselbe Jahr. Dort ist Tonalo 1.12 nötig."
           }
         }
       }
@@ -2346,6 +2496,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dein eigener Fernseher oder Computer: Während er spielt, zeigt dir die App, was dort läuft, und Musik, die du hier auswählst, spielt dort. Nichts geht über das Internet."
+          }
+        }
+      }
+    },
+    "Your own wish…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener Wunsch …"
           }
         }
       }
@@ -5208,12 +5368,32 @@
         }
       }
     },
+    "Show all %lld songs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle %lld Songs anzeigen"
+          }
+        }
+      }
+    },
     "Show as grid" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Als Raster anzeigen"
+          }
+        }
+      }
+    },
+    "Couldn’t load the songs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Songs konnten nicht geladen werden."
           }
         }
       }
@@ -6581,12 +6761,12 @@
         }
       }
     },
-    "Sent per set: title, artist, album, genre, year and the favorite mark of about 150 songs, the last few songs the DJ played, and your wish if you type one. Never sent: your server address, your login, covers, your listening history or anything about audiobooks. At most 20 requests an hour." : {
+    "Sent per set: title, artist, album, genre, year and the favorite mark of about 150 songs, the last few songs the DJ played or you skipped, and your wish. Never sent: your server address, your login, covers, your listening history or anything about audiobooks. At most 20 requests an hour." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro Set gesendet: Titel, Künstler, Album, Genre, Jahr und Favoriten-Markierung von rund 150 Songs, die letzten Songs, die der DJ gespielt hat, und dein Wunsch, falls du einen eintippst. Nie gesendet: deine Serveradresse, deine Anmeldung, Cover, dein Hörverlauf oder irgendetwas zu Hörbüchern. Höchstens 20 Anfragen pro Stunde."
+            "value" : "Pro Set gesendet: Titel, Künstler, Album, Genre, Jahr und Favoriten-Markierung von rund 150 Songs, die letzten Songs, die der DJ gespielt hat oder die du übersprungen hast, und dein Wunsch. Nie gesendet: deine Serveradresse, deine Anmeldung, Cover, dein Hörverlauf oder irgendetwas zu Hörbüchern. Höchstens 20 Anfragen pro Stunde."
           }
         }
       }

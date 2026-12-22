@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// One song saved for offline use.
 struct DownloadedSong: Codable {
@@ -150,8 +151,8 @@ final class DownloadStore {
         // The run goes on with what is still loading, plus what of it already finished
         batch = idx.queued.isEmpty ? [] : Set(idx.queued.keys).union(storedBatch.filter { idx.songs[$0] != nil })
         // iOS may have dropped transfers in the meantime – don't leave those stuck as "downloading"
-        DownloadSession.shared.allTasks { tasks in
-            let running = Set(tasks.compactMap { $0.taskDescription?.components(separatedBy: "|").dropFirst().first })
+        DownloadSession.shared.list { transfers in
+            let running = Set(transfers.compactMap { $0.description.components(separatedBy: "|").dropFirst().first })
             Task { @MainActor in
                 let stale = self.index.queued.keys.filter { !running.contains($0) }
                 guard !stale.isEmpty else { return }
@@ -163,12 +164,13 @@ final class DownloadStore {
     }
 
     /// Transfers iOS no longer knows of. A file means it arrived just before the app ended, with the index
-    /// not written yet, so the song is simply there. Without one it has to be tried again.
+    /// not written yet, so the song is simply there. Without one it is tried again: the app ended before its turn came.
     private func settle(_ stale: [String]) {
         guard let key = accountKey else { return }
         let folder = Self.songFile(account: key, name: "x").deletingLastPathComponent()
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         let byName = Dictionary(files.map { ($0.deletingPathExtension().lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
+        var again: [Song] = []
         for id in stale {
             guard let song = index.queued.removeValue(forKey: id) else { continue }
             if let file = byName[id.replacingOccurrences(of: "/", with: "_")] {
@@ -176,10 +178,13 @@ final class DownloadStore {
                 index.songs[id] = DownloadedSong(song: song, file: file.lastPathComponent, size: Int64(size))
                 sortedSongs = nil
                 addExtras(for: song)
+            } else if app?.client != nil {
+                again.append(song)
             } else {
                 failed[id] = song
             }
         }
+        if !again.isEmpty { start(again) }
     }
 
     /// Applies a change to another account's index on disk (a download finished while someone else was active).
@@ -279,7 +284,16 @@ final class DownloadStore {
         start(songs)
     }
 
-    private func start(_ songs: [Song]) {
+    /// How often a failed song was tried again without being asked, since the app started.
+    @ObservationIgnored private var retries: [String: Int] = [:]
+
+    /// `automatic`: keeping up with the server. Songs that keep failing aren't asked for over and over then.
+    private func start(_ songs: [Song], automatic: Bool = false) {
+        let songs = !automatic ? songs : songs.filter { song in
+            guard failed[song.id] != nil else { return true }
+            retries[song.id, default: 0] += 1
+            return retries[song.id]! <= 2
+        }
         guard let client = app?.client, let key = accountKey else { save(); return }
         var transfers: [DownloadSession.Transfer] = []
         var started: Set<String> = []
@@ -289,7 +303,8 @@ final class DownloadStore {
             var req = client.request(url)
             req.timeoutInterval = 120
             req.allowsCellularAccess = allowCellular
-            transfers.append(.init(request: req, description: [key, song.id, ext].joined(separator: "|")))
+            transfers.append(.init(request: req, description: [key, song.id, ext].joined(separator: "|"),
+                                   converted: quality.resolved(for: song).format != nil))
             index.queued[song.id] = song
             started.insert(song.id)
             failed.removeValue(forKey: song.id)
@@ -311,7 +326,7 @@ final class DownloadStore {
 
     /// Also how a downloaded playlist keeps up with the server: new songs download, removed ones go
     /// (unless another download still needs them).
-    func downloadPlaylist(_ playlist: Playlist) {
+    func downloadPlaylist(_ playlist: Playlist, automatic: Bool = false) {
         // Only the header (songs not loaded yet) says nothing about what was removed
         if let entry = playlist.entry {
             let before = Set((index.playlists[playlist.id]?.entry ?? []).map(\.id))
@@ -325,7 +340,7 @@ final class DownloadStore {
             index.playlists[playlist.id] = playlist
         }
         saveCover(playlist.coverArt ?? playlist.id, client: app?.client, account: accountKey)
-        start(playlist.entry ?? index.playlists[playlist.id]?.entry ?? [])
+        start(playlist.entry ?? index.playlists[playlist.id]?.entry ?? [], automatic: automatic)
     }
 
     // MARK: Keeping up with the server
@@ -377,7 +392,7 @@ final class DownloadStore {
         for id in Array(index.playlists.keys) {
             guard let list = try? await client.refresh("getPlaylist", ["id": id]).playlist,
                   accountKey == account, index.playlists[id] != nil else { continue }
-            downloadPlaylist(list)
+            downloadPlaylist(list, automatic: true)
         }
         migrateFavorites: if index.favorites == nil, let key = account, !UserDefaults.standard.bool(forKey: "favoritesFollow." + key) {
             // Favorites downloaded as a whole by an older version: all of them on the iPhone, one time only
@@ -397,7 +412,7 @@ final class DownloadStore {
         index.favorites = now
         let gone = after.subtracting(now)
         if !gone.isEmpty { dropFavorites(gone) }
-        start(songs.filter { now.contains($0.id) })
+        start(songs.filter { now.contains($0.id) }, automatic: true)
     }
 
     /// Cover art is stored next to the songs so downloaded music looks right offline.
@@ -477,22 +492,19 @@ final class DownloadStore {
 
     private func cancelTasks(_ ids: Set<String>, then: (@Sendable () -> Void)? = nil) {
         let account = accountKey
-        DownloadSession.shared.allTasks { tasks in
-            for t in tasks {
-                let parts = (t.taskDescription ?? "").components(separatedBy: "|")
-                if parts.count == 3, parts[0] == account, ids.contains(parts[1]) { t.cancel() }
-            }
-            then?()
-        }
+        DownloadSession.shared.cancel({
+            let parts = $0.components(separatedBy: "|")
+            return parts.count == 3 && parts[0] == account && ids.contains(parts[1])
+        }, then: then)
     }
 
     /// Starts the unfinished downloads that talk to `host` again – they now get the current address.
     func restartTasks(onHost host: String) {
         let account = accountKey
-        DownloadSession.shared.allTasks { tasks in
-            let ids = Set(tasks.compactMap { t -> String? in
-                let parts = (t.taskDescription ?? "").components(separatedBy: "|")
-                guard parts.count == 3, parts[0] == account, t.originalRequest?.url?.host == host else { return nil }
+        DownloadSession.shared.list { transfers in
+            let ids = Set(transfers.compactMap { t -> String? in
+                let parts = t.description.components(separatedBy: "|")
+                guard parts.count == 3, parts[0] == account, t.host == host else { return nil }
                 return parts[1]
             })
             guard !ids.isEmpty else { return }
@@ -673,6 +685,8 @@ final class DownloadSession: NSObject, URLSessionDownloadDelegate {
     struct Transfer: Sendable {
         let request: URLRequest
         let description: String
+        /// The server converts it (AAC, Opus …) while sending.
+        let converted: Bool
     }
 
     /// What happened since the store last looked.
@@ -695,25 +709,100 @@ final class DownloadSession: NSObject, URLSessionDownloadDelegate {
         let config = URLSessionConfiguration.background(withIdentifier: "io.github.wzkiie.tonalo.downloads")
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
-        // A few songs at once: the server converts each one separately (AAC, Opus …), so more in parallel
-        // uses its other cores. More than that only splits the same bandwidth.
+        // More than this only splits the same bandwidth. It counts connections, and over HTTP/2 one carries all
+        // requests: what the server has to convert is held back by `limit`.
         config.httpMaximumConnectionsPerHost = 5
         config.httpCookieStorage = nil // no proxy cookies on disk, see ServerSession
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-    }
-
-    func start(_ transfers: [Transfer]) {
-        tasks.async { [session] in
-            for transfer in transfers {
-                let task = session!.downloadTask(with: transfer.request)
-                task.taskDescription = transfer.description
-                task.resume()
+        // What iOS kept running since the last time counts too
+        session.getAllTasks { [self] found in
+            let ids = found.filter { $0.state != .completed }.map(\.taskIdentifier)
+            tasks.async {
+                self.active.formUnion(ids.filter { !self.ended.contains($0) })
+                self.ended = []
+                self.ready = true
+                self.fill()
             }
         }
     }
 
-    func allTasks(_ completion: @escaping @Sendable ([URLSessionTask]) -> Void) {
-        tasks.async { [session] in session!.getAllTasks(completionHandler: completion) }
+    // MARK: Taking turns
+
+    /// Every song in another format is a conversion of its own on the server. A long playlist all at once brings a
+    /// small server to its knees, so only this many run at a time. Original files are cheap and all start right away.
+    private static let limit = 4
+    // All of this only on `tasks`
+    private var waiting: [Transfer] = []
+    private var active: Set<Int> = []
+    private var ended: Set<Int> = []
+    private var ready = false
+    private var since: [Int: Date] = [:]
+    /// Seconds one converted song takes, from the last ones.
+    private var pace = 10.0
+
+    private func resume(_ transfer: Transfer, notBefore: Date? = nil) {
+        let task = session.downloadTask(with: transfer.request)
+        task.taskDescription = transfer.description
+        if let notBefore { task.earliestBeginDate = notBefore }
+        if transfer.converted {
+            active.insert(task.taskIdentifier)
+            if notBefore == nil { since[task.taskIdentifier] = Date() }
+        }
+        task.resume()
+    }
+
+    private func fill() {
+        guard ready else { return }
+        while active.count < Self.limit, !waiting.isEmpty { resume(waiting.removeFirst()) }
+    }
+
+    private func done(_ id: Int) {
+        if !ready { ended.insert(id) }
+        active.remove(id)
+        if let start = since.removeValue(forKey: id) { pace = pace * 0.7 + min(60, max(2, Date().timeIntervalSince(start))) * 0.3 }
+        fill()
+    }
+
+    func start(_ transfers: [Transfer]) {
+        tasks.async { [self] in
+            for transfer in transfers where !transfer.converted { resume(transfer) }
+            waiting += transfers.filter(\.converted)
+            fill()
+        }
+    }
+
+    /// The app is left: it can't start the next song itself while it sleeps, and iOS wakes it only now and then. So iOS gets
+    /// the rest now, each with a time before which it won't start, at about the pace the server managed so far.
+    @MainActor func handOver() {
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Downloads")
+        tasks.async { [self] in
+            let rest = waiting
+            waiting = []
+            for (i, transfer) in rest.enumerated() {
+                resume(transfer, notBefore: Date(timeIntervalSinceNow: Double(i / Self.limit + 1) * pace))
+            }
+            DispatchQueue.main.async { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
+        }
+    }
+
+    /// Everything on its way: with iOS already, or waiting for its turn.
+    func list(_ completion: @escaping @Sendable ([(description: String, host: String?)]) -> Void) {
+        tasks.async { [self] in
+            let held = waiting.map { ($0.description, $0.request.url?.host) }
+            session.getAllTasks { found in
+                completion(held + found.map { ($0.taskDescription ?? "", $0.originalRequest?.url?.host) })
+            }
+        }
+    }
+
+    func cancel(_ matches: @escaping @Sendable (String) -> Bool, then: (@Sendable () -> Void)? = nil) {
+        tasks.async { [self] in
+            waiting.removeAll { matches($0.description) }
+            session.getAllTasks { found in
+                for t in found where matches(t.taskDescription ?? "") { t.cancel() }
+                then?()
+            }
+        }
     }
 
     /// Transfers report many times a second, and a list can finish several songs at once:
@@ -749,7 +838,9 @@ final class DownloadSession: NSObject, URLSessionDownloadDelegate {
         // A JSON/HTML answer means an error page (e.g. Subsonic error or a Cloudflare login page), not audio
         // OGG instead of the requested MP3/AAC means the server couldn't convert and fell back to Opus
         let wrongFormat = ["aac", "mp3"].contains(info.ext) && type.contains("ogg")
-        guard http?.statusCode == 200, !type.contains("json"), !type.contains("html"), !wrongFormat else {
+        // Next to nothing: the conversion on the server broke off before it began
+        let empty = downloadTask.countOfBytesReceived < 1024
+        guard http?.statusCode == 200, !type.contains("json"), !type.contains("html"), !wrongFormat, !empty else {
             reportFailure(info)
             return
         }
@@ -777,6 +868,8 @@ final class DownloadSession: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let id = task.taskIdentifier
+        tasks.async { self.done(id) }
         guard let error, let info = parse(task), (error as? URLError)?.code != .cancelled else { return }
         reportFailure(info)
     }
@@ -795,6 +888,7 @@ final class DownloadSession: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        tasks.sync {} // the next songs are on their way
         // iOS suspends the app after the completion: everything has to be on disk by then
         DispatchQueue.main.async {
             MainActor.assumeIsolated {

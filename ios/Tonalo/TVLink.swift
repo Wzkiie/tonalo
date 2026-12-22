@@ -36,6 +36,10 @@ final class TVLink {
         var shuffle: Bool?
         var `repeat`: String?
         var context: Source?
+        /// What the DJ there calls its set, and the wish it follows.
+        var dj: DJ.Share?
+        /// Goes up with every song that counted there: something new for the year in music.
+        var heard: Int?
         /// Guests of a Jukebox, by name.
         var guests: [String]?
         /// This phone is only a guest there: on the TV someone with another account is signed in.
@@ -506,7 +510,12 @@ final class TVLink {
                 let mine = s.user?.caseInsensitiveCompare(self.app?.current?.username ?? "") == .orderedSame
                 let wasMine = self.sameUser.contains(device.id)
                 if mine { self.sameUser.insert(device.id) } else { self.sameUser.remove(device.id) }
-                if mine, self.activity[device.id] == nil || !wasMine { self.syncDJ() } // just connected, or the TV is on this account again
+                if mine, self.activity[device.id] == nil || !wasMine { // just connected, or the TV is on this account again
+                    self.syncDJ()
+                    self.yearUnsupported.remove(device.id)
+                    self.syncYear()
+                } else if mine, s.heard != self.yearHeard[device.id] { self.syncYear() }
+                self.yearHeard[device.id] = s.heard
                 self.activity[device.id] = active
                 if let p = self.primary, p != device.id, !(active && self.activity[p] != true) { return }
                 if self.primary != device.id {
@@ -742,6 +751,167 @@ final class TVLink {
         return false
     }
 
+    // MARK: The year in music on all own devices
+
+    /// What was compared with a device without the two getting equal (a TV keeps only its own listens): not again until
+    /// one side changes.
+    @ObservationIgnored private var yearSettled: [String: String] = [:]
+    @ObservationIgnored private var yearHeard: [String: Int] = [:]
+    /// Older versions don't know the question.
+    @ObservationIgnored private var yearUnsupported: Set<String> = []
+    @ObservationIgnored private var yearTimer: Task<Void, Never>?
+    @ObservationIgnored private var yearRunning = false
+    @ObservationIgnored private var yearAgain = false
+
+    /// Compares the listening log with the own devices connected right now, and passes on what is missing. This phone is
+    /// in the middle: what the TV counted gets to the computer this way, too.
+    func syncYear(after seconds: Double = 3) {
+        yearTimer?.cancel()
+        yearTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self else { return }
+            if self.yearRunning { self.yearAgain = true; return }
+            self.yearRunning = true
+            // On its own: the next change must not break off a comparison half-way
+            Task {
+                repeat {
+                    self.yearAgain = false
+                    // Something new from one device goes to the others in a second round
+                    if await self.compareYear() > 0 { await self.compareYear() }
+                } while self.yearAgain
+                self.yearRunning = false
+            }
+        }
+    }
+
+    @discardableResult
+    private func compareYear() async -> Int {
+        guard let account = app?.currentId else { return 0 }
+        var got = 0
+        for id in listeners.keys {
+            // The same devices that get the DJ: paired as this account's own, and signed in as it right now
+            guard let device = pool.first(where: { $0.id == id }), !device.isPhone, let pairing = pairing(for: device), pairing.guest != true,
+                  !guestOnly.contains(id), sameUser.contains(id), activity[id] != nil, !yearUnsupported.contains(id) else { continue }
+            got += await compareYear(with: device, pairing, account)
+        }
+        return got
+    }
+
+    private struct YearAnswer: Decodable {
+        var days: [String: [Int]]?
+        var cleared: Int?
+        /// It wants everything, not only what was heard there.
+        var full: Bool?
+        var server: String?
+        /// A song heard there: if this account's server knows it, it's the same server.
+        var probe: String?
+        var listens: [Row]?
+        var songs: [String: [Field]]?
+
+        struct Row: Decodable {
+            let id: String, second: Int
+            init(from decoder: Decoder) throws {
+                var c = try decoder.unkeyedContainer()
+                id = try c.decode(String.self); second = try c.decode(Int.self)
+            }
+        }
+        enum Field: Decodable {
+            case text(String), number(Double)
+            init(from decoder: Decoder) throws {
+                let c = try decoder.singleValueContainer()
+                if let s = try? c.decode(String.self) { self = .text(s) } else { self = .number(try c.decode(Double.self)) }
+            }
+            var text: String? { if case .text(let s) = self, !s.isEmpty { String(s.prefix(300)) } else { nil } }
+            var int: Int? { if case .number(let n) = self, n > 0, n < 1e9 { Int(n) } else { nil } }
+        }
+        var found: [Listen] {
+            (listens ?? []).compactMap { r in
+                guard let f = songs?[r.id], f.count >= 8, let title = f[0].text, !r.id.isEmpty else { return nil }
+                let song = Song(id: r.id, title: title, artist: f[1].text, album: f[2].text, albumId: f[6].text, artistId: f.count > 8 ? f[8].text : nil,
+                                coverArt: f[7].text, duration: f[5].int, year: f[4].int, genre: f[3].text)
+                return Listen(song: song, at: Date(timeIntervalSince1970: Double(r.second)))
+            }
+        }
+    }
+
+    private func compareYear(with device: Device, _ pairing: Pairing, _ account: UUID) async -> Int {
+        let oldest = Int(ListenLog.oldest.timeIntervalSince1970), first = oldest / 86400 + 1
+        let question: [String: Any] = ["op": "days", "from": first]
+        guard var theirs = await askYear(question, device, pairing), await sameServer(theirs, device.id), app?.currentId == account else { return 0 }
+        // Cleared on one of the two: cleared on both, before anything is compared
+        let cleared = ListenLog.cleared(account)
+        if let there = theirs.cleared, there > cleared { ListenLog.clear(account, upTo: there) }
+        else if cleared > theirs.cleared ?? 0 {
+            guard await askYear(["op": "put", "cleared": cleared], device, pairing) != nil,
+                  let now = await askYear(question, device, pairing) else { return 0 }
+            theirs = now
+        }
+        let log = await ListenLog.load(account)
+        let mine = await Task.detached { ListenLog.days(log, from: first) }.value
+        let there = Dictionary((theirs.days ?? [:]).compactMap { k, v in Int(k).map { ($0, v) } }, uniquingKeysWith: { $1 }).filter { $0.key >= first && $0.value.count == 2 }
+        let full = theirs.full == true
+        func mark(_ day: Int) -> String { "\(there[day] ?? [])\(mine[day] ?? [])" }
+        let settled = pairing.keyId + "|" + account.uuidString + "|"
+        let differ = Set(there.keys).union(full ? Array(mine.keys) : []).filter { there[$0] != mine[$0] && yearSettled[settled + String($0)] != mark($0) }.sorted()
+        guard !differ.isEmpty else { return 0 }
+
+        var found: [Listen] = [], batch: [Int] = [], size = 0
+        for (i, day) in differ.enumerated() {
+            if let n = there[day]?[0] { batch.append(day); size += n }
+            guard size >= 800 || i == differ.count - 1, !batch.isEmpty else { continue }
+            guard let answer = await askYear(["op": "get", "days": batch], device, pairing) else { return 0 }
+            found += answer.found
+            batch = []; size = 0
+        }
+        if full {
+            let known = Set(found.map(\.key)), days = Set(differ)
+            let newest = Dictionary(log.map { ($0.song.id, $0.song) }, uniquingKeysWith: { $1 })
+            let missing = log.filter { days.contains($0.day) && !known.contains($0.key) }
+            for start in stride(from: 0, to: missing.count, by: 1000) {
+                let part = missing[start..<min(start + 1000, missing.count)]
+                var songs: [String: Any] = [:]
+                for l in part {
+                    let s = newest[l.song.id] ?? l.song
+                    songs[s.id] = [s.title, s.artist ?? "", s.album ?? "", s.genre ?? "", s.year ?? 0, s.duration ?? 0, s.albumId ?? "", s.coverArt ?? "", s.artistId ?? ""] as [Any]
+                }
+                guard await askYear(["op": "put", "listens": part.map { [$0.song.id, $0.second] as [Any] }, "songs": songs], device, pairing) != nil else { return 0 }
+            }
+        }
+        guard app?.currentId == account else { return 0 } // another account was opened, or this one removed, meanwhile
+        for day in differ { yearSettled[settled + String(day)] = mark(day) }
+        return ListenLog.merge(found, account: account)
+    }
+
+    /// The user name alone doesn't say it: two servers can both have an "alex". The address does, or a song this server knows.
+    private func sameServer(_ a: YearAnswer, _ device: String) async -> Bool {
+        guard let server = a.server, !server.isEmpty, let acc = app?.current else { return false }
+        if matches(State(active: false, user: acc.username, server: server), guest: false, device: device) { return true }
+        guard let song = a.probe, !song.isEmpty, let client = app?.client, (try? await client.call("getSong", ["id": song])) != nil else { return false }
+        sameServer.insert(device + "|" + server)
+        return true
+    }
+
+    /// Question and answer are sealed like the DJ setup, with a key of their own derived from the pairing's.
+    private func askYear(_ question: [String: Any], _ found: Device, _ pairing: Pairing) async -> YearAnswer? {
+        guard let key = Data(hex: pairing.key), let plain = try? JSONSerialization.data(withJSONObject: question) else { return nil }
+        let sealKey = SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data("tonalo-year".utf8), using: SymmetricKey(data: key))))
+        guard let box = try? AES.GCM.seal(plain, using: sealKey, authenticating: Data(pairing.keyId.utf8)).combined,
+              let body = try? JSONSerialization.data(withJSONObject: ["box": box.base64EncodedString()]) else { return nil }
+        let device = devices.first { $0.id == found.id } ?? found
+        for _ in 0..<2 {
+            let auth = LinkHTTP.authorization("POST", "/year", body: body, keyId: pairing.keyId, key: key, offset: clockOffset[pairing.tv] ?? 0)
+            let answer = try? await LinkHTTP.request(device.endpoint, "POST", "/year", body: body, headers: ["Authorization": auth], timeout: 12)
+            if answer?.status == 404 { yearUnsupported.insert(found.id); return nil }
+            if answer?.status == 401, learnClock(answer?.body, pairing.tv) { continue }
+            guard let answer, answer.status == 200,
+                  let sealed = ((try? JSONSerialization.jsonObject(with: answer.body)) as? [String: Any])?["box"] as? String,
+                  let data = Data(base64Encoded: sealed), let open = try? AES.GCM.open(AES.GCM.SealedBox(combined: data), using: sealKey, authenticating: Data((pairing.keyId + ":answer").utf8))
+            else { return nil }
+            return try? JSONDecoder().decode(YearAnswer.self, from: open)
+        }
+        return nil
+    }
+
     // MARK: Commands
 
     /// Plays songs over there, like PlayerModel.play does here. Very long lists go as a window around the start.
@@ -751,6 +921,7 @@ final class TVLink {
         let window = Array(songs[from..<min(songs.count, from + 500)])
         var cmd: [String: Any] = ["cmd": "play", "songs": json(window), "index": start - from, "shuffle": shuffled, "position": at]
         if let context { cmd["context"] = ["kind": context.kind.rawValue, "name": context.name, "id": context.id as Any] }
+        if context?.kind == .dj { cmd["dj"] = djSession }
         command(cmd)
     }
 
@@ -777,8 +948,14 @@ final class TVLink {
     /// The DJ's new set: everything after the song playing there makes way for it.
     func replaceUpNext(_ songs: [Song], dj: Bool) {
         var cmd: [String: Any] = ["cmd": "upNext", "songs": json(Array(songs.prefix(200)))]
-        if dj { cmd["context"] = ["kind": "dj", "name": "DJ"] }
+        if dj { cmd["context"] = ["kind": "dj", "name": "DJ"]; cmd["dj"] = djSession }
         command(cmd)
+    }
+
+    /// The wish and the name of the set go along, so the DJ over there carries on with them. Older versions ignore it.
+    private var djSession: Any {
+        guard let share = app?.player.dj.share, let data = try? JSONEncoder().encode(share) else { return [String: Any]() }
+        return (try? JSONSerialization.jsonObject(with: data)) ?? [String: Any]()
     }
 
     private func command(_ cmd: [String: Any]) {

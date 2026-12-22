@@ -173,10 +173,18 @@ var Player = (function () {
     var b = br;
     if (!b || b.phase !== 'overlap') return;
     clearTimeout(b.guard);
+    // The queue may have changed during the overlap: the song already playing stays next, what was added comes after it
+    if (!queue[b.ni] || queue[b.ni].id !== b.id) {
+      var k = index + 1;
+      while (k < queue.length && queue[k].id !== b.id) k++;
+      if (k >= queue.length) { stopFade(); next(true); return; } // removed meanwhile
+      b.ni = index + 1;
+      if (k !== b.ni) { var inBlock = inAdded(k) && inAdded(b.ni); queue.splice(b.ni, 0, queue.splice(k, 1)[0]); addedGone(k); addedCame(b.ni, inBlock); }
+    }
     b.phase = 'handoff';
     var cur = current();
     if (cur && radioOn()) Radio.listened(cur);
-    if (cur && djPlays()) DJ.listened(cur);
+    if (cur && djPlays()) DJ.listened(cur, true);
     index = b.ni; scrobbled = false; pendingSeek = 0; learnFor = null; fallbackId = b.id;
     if (settings().scrobble) API.scrobble(b.id, false);
     emit('track', current()); emit('queue', queue); persist();
@@ -266,7 +274,7 @@ var Player = (function () {
     if (ni < 0) return;
     var cur = current();
     if (cur && radioOn()) Radio.listened(cur);
-    if (cur && djPlays()) DJ.listened(cur);
+    if (cur && djPlays()) DJ.listened(cur, true);
     var from = audio, fromIndex = index, fromVol = from.volume, t0 = Date.now(), started = false;
     audio = players[from === players[0] ? 1 : 0];
     index = ni;
@@ -447,6 +455,7 @@ var Player = (function () {
   }
 
   function playList(songs, start, opts) {
+    starts++;
     if (rm) return rPlayList(songs, start, opts);
     songs = (songs || []).filter(Boolean);
     if (!songs.length) { U.toast(T('Keine Songs zum Abspielen')); return; }
@@ -472,14 +481,25 @@ var Player = (function () {
     if (opts && opts.smart && shuffleOn) startSmart();
   }
 
-  var addedEnd = 0; // end of the songs added with "play next"
+  // The songs added with "play next" are queue[addedStart ..< addedEnd]. After going back the block may lie further ahead.
+  var addedStart = 0, addedEnd = 0;
+  function inAdded(i) { return i >= addedStart && i < addedEnd; }
+  function addedGone(i) { if (i < addedEnd) { addedEnd--; if (i < addedStart) addedStart--; } }
+  function addedCame(i, inside) {
+    if (inside) addedEnd++;
+    else if (i <= addedStart && addedEnd > addedStart) { addedStart++; addedEnd++; }
+  }
+
+  // Started by hand since? What takes long to arrive (the DJ) must not replace what plays by then.
+  var starts = 0;
 
   function playNext(songs) {
     songs = U.asArray(songs);
     if (rm) return rAdd('playNext', songs);
     if (!queue.length) return playList(songs, 0);
     // Songs added this way line up behind each other, before the rest of the album or playlist
-    var at = Math.min(Math.max(index + 1, addedEnd), queue.length);
+    var at = Math.min(inAdded(index + 1) ? addedEnd : index + 1, queue.length);
+    if (at === index + 1) addedStart = at;
     Array.prototype.splice.apply(queue, [at, 0].concat(songs));
     addedEnd = at + songs.length;
     if (original) original = original.concat(songs);
@@ -501,9 +521,18 @@ var Player = (function () {
   // Mit ctx übernimmt er eine Warteschlange, die von woanders kam.
   function replaceUpNext(songs, ctx) {
     songs = U.asArray(songs);
+    if (rm) {
+      if (!rOk()) return;
+      ctx = ctx || context;
+      return rSend({ cmd: 'upNext', songs: songs.slice(0, 200).map(slim), context: ctx && ctx.kind === 'dj' ? { kind: 'dj', name: 'DJ' } : undefined,
+        dj: ctx && ctx.kind === 'dj' ? DJ.share() : undefined });
+    }
     if (!queue.length || index < 0) return playList(songs, 0, { context: ctx || context });
     endSmart();
-    addedEnd = 0; queue = queue.slice(0, index + 1).concat(songs);
+    // What the listener put in line with "play next" stays there, the DJ goes on after it
+    var keep = inAdded(index + 1) ? Math.min(addedEnd, queue.length) : index + 1;
+    if (keep === index + 1) addedEnd = 0;
+    queue = queue.slice(0, keep).concat(songs);
     original = null;
     shuffleOn = false;
     if (ctx) context = ctx;
@@ -514,16 +543,18 @@ var Player = (function () {
   function move(from, to) {
     if (rm) return rNo();
     if (from === to || from <= index || to <= index || from >= queue.length || to >= queue.length) return;
-    queue.splice(to, 0, queue.splice(from, 1)[0]);
     // Moved out of or into the songs added with "play next": that part grows or shrinks with it
-    if (from < addedEnd && to >= addedEnd) addedEnd--;
-    else if (from >= addedEnd && to < addedEnd && addedEnd > index + 1) addedEnd++;
+    var inside = inAdded(to);
+    queue.splice(to, 0, queue.splice(from, 1)[0]);
+    addedGone(from);
+    addedCame(to, inside);
     emit('queue', queue); persist();
   }
 
   function jump(i) {
     if (i < 0 || i >= queue.length) return;
     if (rm) return rSend({ cmd: 'jump', index: i + rOffset });
+    starts++;
     index = i; load(0, true); emit('queue', queue);
   }
 
@@ -532,7 +563,7 @@ var Player = (function () {
     if (rm) return rNo();
     var wasCurrent = i === index;
     var removed = queue.splice(i, 1)[0];
-    if (i < addedEnd) addedEnd--;
+    addedGone(i);
     if (original) original = original.filter(function (s) { return s !== removed; });
     if (i < index) index--;
     if (wasCurrent) {
@@ -553,13 +584,14 @@ var Player = (function () {
       else if (context && context.kind === 'radio' && position() < 30) Radio.skipped(cur);
     }
     // Der DJ ebenso: was lief, kommt nicht gleich wieder, und übersprungene Künstler meidet er
-    if (cur && djPlays()) { if (auto) DJ.listened(cur); else if (position() < 30) DJ.skipped(cur); }
+    if (cur && djPlays()) { if (auto || position() >= 30) DJ.listened(cur, auto && position() >= 30); else DJ.skipped(cur); }
     if (auto && sleepEnd) {
       sleepDone();
       if (index < queue.length - 1) { index++; load(0, false); emit('queue', queue); }
       return;
     }
     if (auto && repeat === 'one') { load(0, true); return; }
+    if (!auto && index === queue.length - 1 && repeat !== 'all' && djPlays() && DJ.ready()) { DJ.another(); return; }
     if (index < queue.length - 1) index++;
     else if (repeat === 'all' || !auto) { index = 0; addedEnd = 0; } // wrapped around: the added songs were all heard
     else { audio.pause(); emit('state'); autoplay(); return; }
@@ -587,7 +619,6 @@ var Player = (function () {
     if (station) { switchStation(-1); return; }
     if (!queue.length) return;
     if (position() > 3) { seek(0); return; }
-    if (index === 0) addedEnd = 0;
     index = index > 0 ? index - 1 : (repeat === 'all' ? queue.length - 1 : 0);
     load(0, true);
     emit('queue', queue);
@@ -624,8 +655,9 @@ var Player = (function () {
     var d = duration();
     sec = Math.max(0, d ? Math.min(sec, d - 1) : sec);
     if (transcoding()) {
-      var wasPaused = audio.paused;
+      var wasPaused = audio.paused, counted = scrobbled;
       load(sec, !wasPaused);
+      scrobbled = counted; // same listen: seeking doesn't count it again
     } else {
       if (pendingSeek) pendingSeek = sec; // still loading: the new spot replaces the one it was about to seek to
       try { audio.currentTime = sec; } catch (e) { /* noch nicht geladen */ }
@@ -755,6 +787,7 @@ var Player = (function () {
   }
 
   function playStation(st, list) {
+    starts++;
     if (rm) return rSend({ cmd: 'station', station: slim(st), list: list ? list.slice(0, 60).map(slim) : null });
     if (list) stations = list;
     if (!station && audio.src && current()) savePos(Math.floor(position()));
@@ -822,8 +855,10 @@ var Player = (function () {
     if (rm) return; // was hier steht, gehört dem anderen Gerät
     // quiet: übernommene Warteschlange – der Server hat sie schon, nicht zurückschicken
     if (!quiet) { U.ustore.set('changed', Date.now()); syncRemote(); }
-    U.ustore.set('queue', queue.slice(0, 1000));
-    U.ustore.set('index', index);
+    // At most 1000 songs, the ones around the current one
+    var first = queue.length > 1000 ? Math.max(0, Math.min(index - 200, queue.length - 1000)) : 0;
+    U.ustore.set('queue', queue.slice(first, first + 1000));
+    U.ustore.set('index', index < 0 ? index : index - first);
     U.ustore.set('repeat', repeat);
     U.ustore.set('shuffle', shuffleOn);
     U.ustore.set('smart', smart ? Object.keys(smartIds) : false);
@@ -880,6 +915,7 @@ var Player = (function () {
   }
 
   function take(offer, autoplay) {
+    starts++;
     endSmart(); addedEnd = 0; queue = offer.songs.slice(); original = null; shuffleOn = false; index = offer.index; context = null;
     errorStreak = 0;
     if (autoplay) {
@@ -900,6 +936,7 @@ var Player = (function () {
 
   // Beim Benutzerwechsel: Zustand des alten Kontos sichern und Player leeren (ohne gespeicherte Daten zu löschen)
   function detach() {
+    starts++;
     if (rm) leaveRemote(true);
     if (queue.length) persistNow(true);
     remoteSig = '';
@@ -969,7 +1006,8 @@ var Player = (function () {
     var list = songs.slice(from, from + 200);
     var ctx = opts && opts.context;
     rSend({ cmd: 'play', songs: list.map(slim), index: start - from, shuffle: !!(opts && opts.shuffle),
-      context: ctx ? { kind: ctx.kind, name: ctx.name, id: ctx.id } : null, position: (opts && opts.at) || 0 });
+      context: ctx ? { kind: ctx.kind, name: ctx.name, id: ctx.id } : null, position: (opts && opts.at) || 0,
+      dj: ctx && ctx.kind === 'dj' ? DJ.share() : undefined });
     U.toast(T('Wird auf {name} gespielt', { name: rm.name }));
   }
 
@@ -1005,6 +1043,7 @@ var Player = (function () {
     rOffset = active ? (+s.offset || 0) : 0;
     original = null;
     var sh = active && !!s.shuffle, rp = active && s.repeat ? s.repeat : 'off', ctx = active ? s.context || null : null;
+    if (ctx && ctx.kind === 'dj' && s.dj) DJ.mirror(s.dj);
     var modeChanged = sh !== shuffleOn || rp !== repeat || JSON.stringify(ctx) !== JSON.stringify(context);
     shuffleOn = sh; repeat = rp; context = ctx;
     station = active && s.station ? s.station : null;
@@ -1037,6 +1076,7 @@ var Player = (function () {
     var b = rSaved; rSaved = null;
     addedEnd = 0; queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
     shuffleOn = b ? b.shuffle : false; repeat = b ? b.repeat : 'off'; context = b ? b.context : null; station = null;
+    DJ.reload();
     if (!quiet) { emit('track', current()); emit('queue', queue); emit('mode'); emit('state'); emit('time'); }
   }
 
@@ -1131,7 +1171,8 @@ var Player = (function () {
     playList: playList,
     playNext: playNext,
     // How many songs added with "play next" are still ahead, right after the current one
-    added: function () { return rm ? 0 : Math.max(0, Math.min(addedEnd, queue.length) - index - 1); },
+    added: function () { return rm || !inAdded(index + 1) ? 0 : Math.min(addedEnd, queue.length) - index - 1; },
+    starts: function () { return starts; },
     enqueue: enqueue,
     move: move,
     jump: jump,
@@ -1170,6 +1211,8 @@ var Player = (function () {
     volume: function () { return master; },
     setVolume: function (v) { master = Math.max(0, Math.min(1, +v || 0)); U.store.set('volume', master); applyVolume(); emit('volume'); },
     context: function () { return context; },
+    // Told to the other device while this one controls it: the DJ there stops, or drops its wish
+    tellDJ: function (cmd) { if (rm) rSend({ cmd: cmd }); },
     setContext: function (c) { context = c || null; emit('mode'); persist(); },
     replaceUpNext: replaceUpNext,
     // Etwas außerhalb des Players hat sich geändert, das die Ansichten zeigen (der Name des DJ-Sets)

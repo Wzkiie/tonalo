@@ -125,6 +125,7 @@ var App = (function () {
       Link.detach();
       Player.detach();
       Book.close();
+      YearLog.reset(true);
       account = null;
       API.setConfig(null);
       ABS.setConfig(null);
@@ -145,6 +146,7 @@ var App = (function () {
     if (account && account.id === acc.id && stack.length) { backToMain(); return; }
     if (account) { Link.detach(); Player.detach(); Book.close(); }
     account = acc;
+    YearLog.reset(); // before the storage switches to the new account
     U.ustore.setNs(acc.id);
     API.setConfig(acc);
     if (U.desktop) Desktop.checkRoute();

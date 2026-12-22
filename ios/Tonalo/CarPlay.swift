@@ -278,7 +278,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         var rows = [change(String(localized: "More like this"), "plus", .more),
                     change(String(localized: "Something else"), "shuffle", .mood)]
-        rows += DJ.moods.map { change(String(localized: String.LocalizationValue($0.title)), $0.icon, .wish($0.wish)) }
+        rows += DJ.moods.map { mood in
+            let row = change(String(localized: String.LocalizationValue(mood.title)), mood.icon, .set(mood.id))
+            if dj.wish?.id == mood.id { row.setAccessoryImage(symbol("checkmark")) } // the wish the sets follow right now
+            return row
+        }
         let fresh = item(String(localized: "New set"), image: symbol("arrow.clockwise")) { [weak self] in
             guard let self, !dj.busy else { return }
             if let problem = await dj.start() { self.alert(problem) } else { back() }

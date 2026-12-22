@@ -75,7 +75,7 @@ var Views = (function () {
       if (DJ.ready()) tiles.unshift(UI.shortcut({ art: { cls: 'dj', icon: 'dj' }, label: DJ.playing() && !Player.paused() && DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', onClick: function () {
         if (DJ.playing() && !Player.paused()) { App.go('nowplaying'); return; }
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });
-      } }));
+      }, onOptions: function () { Menus.dj(); } }));
       var yr = U.desktop ? YearLog.season() : 0;
       if (yr) tiles.splice(DJ.ready() ? 1 : 0, 0, UI.shortcut({ art: { cls: 'mix', icon: 'sparkle' }, label: T('Dein Musikjahr {year}', { year: yr }), onClick: function () { YearLog.open(yr); } }));
       var cur = Player.current();
@@ -601,21 +601,22 @@ var Views = (function () {
     }
 
     function djMenu() {
-      function wish(label, icon, text) { return { icon: icon, label: label, action: function () { DJ.change('wish', text); } }; }
-      UI.modal(DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', [
+      var on = DJ.wish(), items = [
         { icon: 'plus', label: T('Mehr davon'), action: function () { DJ.change('more'); } },
-        { icon: 'shuffle', label: T('Etwas anderes'), action: function () { DJ.change('mood'); } },
-        wish(T('Ruhiger'), 'moon', 'calmer, quieter songs'),
-        wish(T('Mehr Energie'), 'bars', 'more energy, faster and louder songs'),
-        wish(T('Älter'), 'clock', 'older songs, from earlier decades'),
-        wish(T('Neuer'), 'clock', 'newer, more recent songs'),
-        wish(T('Nur Favoriten'), 'heart', 'only songs marked fav'),
+        { icon: 'shuffle', label: T('Etwas anderes'), action: function () { DJ.change('mood'); } }
+      ];
+      DJ.moods().forEach(function (m) {
+        if (!on || on.id !== m.id) items.push({ icon: m.icon, label: m.label, action: function () { DJ.change('set', m.id); } });
+      });
+      // A wish stays until another one comes – or until it is taken back here
+      if (on) items.push({ icon: 'check', label: T('Wunsch entfernen: {name}', { name: on.label }), action: function () { DJ.clearWish(); U.toast(T('Wunsch entfernt')); } });
+      UI.modal(DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', items.concat([
         // Ein getippter Wunsch geht wie die anderen an den Anbieter
         { icon: 'edit', label: T('Eigener Wunsch …'), action: function () {
           UI.prompt(T('Wunsch an den DJ'), '', T('Los'), function (text) { DJ.change('wish', text); });
         } },
         { icon: 'close', label: T('DJ beenden'), action: function () { DJ.stop(); U.toast(T('DJ beendet – die Warteschlange bleibt')); } }
-      ]);
+      ]));
     }
 
     function renderDJ() {
@@ -1000,7 +1001,7 @@ var Views = (function () {
     if (dj) {
       el.appendChild(h('div.setting', null, h('div', null,
         h('div.setting-label', { text: DJ.providerName() + ' · ' + dj.model }),
-        h('div.setting-desc', { text: T('Vom iPhone übernommen. Ein KI-Modell stellt Sets aus deiner Bibliothek zusammen. Dafür gehen Titel, Künstler, Album, Genre, Jahr und das Herz von etwa 150 Songs an {host} – nie deine Serveradresse oder deine Anmeldung. Der Schlüssel liegt auf diesem Gerät und geht nur dorthin.', { host: dj.host }) }))));
+        h('div.setting-desc', { text: T('Vom iPhone übernommen. Ein KI-Modell stellt Sets aus deiner Bibliothek zusammen. Dafür gehen Titel, Künstler, Album, Genre, Jahr und das Herz von etwa 150 Songs an {host}, dazu die zuletzt gespielten und übersprungenen Songs und dein Wunsch – nie deine Serveradresse oder deine Anmeldung. Der Schlüssel liegt auf diesem Gerät und geht nur dorthin.', { host: dj.host }) }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
         U.desktop ? UI.button(T('KI-Schlüssel ändern'), Desktop.djSetup, 'primary', 'edit') : null,
         UI.button(T('DJ von diesem Gerät entfernen'), function () {
@@ -1039,7 +1040,7 @@ var Views = (function () {
       el.appendChild(h('div.settings-section', { text: T('Dein Musikjahr') }));
       el.appendChild(h('div.setting', null, h('div', null,
         h('div.setting-label', { text: T('{n} Songs in diesem Jahr', { n: YearLog.count(new Date().getFullYear()) }) }),
-        h('div.setting-desc', { text: T('Tonalo zählt, was du hier hörst, nur auf diesem Computer. Ein Song zählt nach der Hälfte oder vier Minuten.') }))));
+        h('div.setting-desc', { text: T('Tonalo zählt, was du hier hörst, und gleicht es mit deinem gekoppelten iPhone ab. Ein Song zählt nach der Hälfte oder vier Minuten.') }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
         UI.button(T('Dein Musikjahr ansehen'), function () { YearLog.open(); }, 'primary', 'play')));
       el.appendChild(Desktop.streamDeckSetting());

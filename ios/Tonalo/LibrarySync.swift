@@ -72,7 +72,7 @@ import UIKit
         // When the time runs out, the sync stops and the task ends – otherwise iOS ends the whole app
         endBackground()
         background = UIApplication.shared.beginBackgroundTask(withName: "Library sync") { [weak self] in
-            self?.task?.cancel()
+            self?.cancel() // not only the task: it would look like it's still running
             self?.endBackground()
         }
         task = Task {

@@ -248,12 +248,6 @@ var Desktop = (function () {
 
   // ---------------- DJ am PC und Mac: ein eigenes Fenster über der Player-Leiste statt der TV-Liste (wie das Blatt am iPhone)
   var djp = null, djpTimer = 0;
-  var MOODS = [
-    ['Mehr davon', 'plus', null], ['Etwas anderes', 'shuffle', null],
-    ['Ruhiger', 'moon', 'calmer, quieter songs'], ['Mehr Energie', 'bars', 'more energy, faster and louder songs'],
-    ['Älter', 'clock', 'older songs, from earlier decades'], ['Neuer', 'clock', 'newer, more recent songs'],
-    ['Nur Favoriten', 'heart', 'only songs marked fav']
-  ];
   function djpClose() {
     if (!djp) return;
     clearInterval(djpTimer);
@@ -280,9 +274,25 @@ var Desktop = (function () {
     var stop = h('button.djp-stop', { text: T('DJ beenden'), onclick: function () { DJ.stop(); U.toast(T('DJ beendet – die Warteschlange bleibt')); djpClose(); } });
     var shown = '';
     function ask(kind, text) { if (DJ.busy()) return; DJ.change(kind, text); update(); }
-    MOODS.forEach(function (m) {
-      chips.appendChild(h('button.djp-chip', { onclick: function () { ask(m[2] ? 'wish' : (m[0] === 'Mehr davon' ? 'more' : 'mood'), m[2]); } }, UI.icon(m[1]), h('span', { text: T(m[0]) })));
-    });
+    function chip(label, icon, act) {
+      var b = h('button.djp-chip', { onclick: act }, UI.icon(icon), h('span.ellipsis', { text: label }));
+      chips.appendChild(b); return b;
+    }
+    // The wish that counts right now is marked, a click on it takes it back
+    var chipsFor;
+    function fillChips() {
+      var on = DJ.wish(), key = JSON.stringify(on);
+      if (key === chipsFor) return;
+      chipsFor = key; chips.innerHTML = '';
+      function drop() { DJ.clearWish(); update(); }
+      chip(T('Mehr davon'), 'plus', function () { ask('more'); });
+      chip(T('Etwas anderes'), 'shuffle', function () { ask('mood'); });
+      DJ.moods().forEach(function (m) {
+        var active = !!on && on.id === m.id, b = chip(m.label, active ? 'close' : m.icon, active ? drop : function () { ask('set', m.id); });
+        if (active) { b.classList.add('on'); b.title = T('Wunsch entfernen'); }
+      });
+      if (on && !on.id) { var b = chip('„' + on.label + '“', 'close', drop); b.classList.add('on'); b.title = T('Wunsch entfernen'); }
+    }
     function sendWish() {
       var v = wish.value.trim();
       if (!v || DJ.busy()) return;
@@ -308,6 +318,7 @@ var Desktop = (function () {
       title.textContent = DJ.line() || T('Sets aus deiner Bibliothek');
       busyTag.style.display = busy ? '' : 'none';
       djp.classList.toggle('busy', busy);
+      fillChips();
       send.disabled = busy;
       hint.textContent = T('Ersetzt die Songs nach dem aktuellen. Wünsche gehen an {host}.', { host: (info && info.host) || DJ.providerName() });
       var q = Player.queue(), i = Player.index(), list = q.slice(i + 1, i + 9);
@@ -381,7 +392,7 @@ var Desktop = (function () {
       seq++; names = []; mlist.innerHTML = ''; status.textContent = '';
       chips.innerHTML = '';
       PROV.forEach(function (p) {
-        chips.appendChild(UI.chip(p[1], function () { prov = p[0]; fill(); }, prov === p[0]));
+        chips.appendChild(UI.chip(p[1], function () { if (prov !== p[0]) { model.value = ''; key.value = ''; } prov = p[0]; fill(); }, prov === p[0]));
       });
       model.placeholder = T('Modell') + ' (' + HINT[prov] + ')';
       key.style.display = prov === 'ollama' ? 'none' : '';
@@ -752,6 +763,7 @@ var Desktop = (function () {
     mini = volumeControl(false);
     U.$('.mp-right').insertBefore(mini, U.$('.mp-right').firstChild);
     var djBtn = h('button#mp-dj.mp-btn.focusable.nav-fallback.hidden', { title: 'DJ', onclick: djBarClick }, UI.icon('dj'));
+    djBtn.addEventListener('options', function () { if (DJ.ready()) Menus.dj(); });
     U.$('.mp-right').insertBefore(djBtn, U.$('#mp-lyrics'));
     ['mode', 'track', 'state'].forEach(function (evt) { Player.on(evt, djBarState); });
     djBarState();

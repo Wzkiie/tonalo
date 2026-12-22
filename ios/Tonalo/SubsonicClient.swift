@@ -389,9 +389,12 @@ struct SubsonicClient {
         (try? await call("getSimilarSongs2", ["id": id, "count": "50"]).similarSongs2?.song) ?? []
     }
 
-    func randomSongs(_ size: Int = 100, genre: String? = nil) async throws -> [Song] {
+    /// `from`, `to`: only songs with a year in between, 0 = open.
+    func randomSongs(_ size: Int = 100, genre: String? = nil, from: Int = 0, to: Int = 0) async throws -> [Song] {
         var p = ["size": "\(size)"]
         if let genre { p["genre"] = genre }
+        if from > 0 || to > 0 { p["fromYear"] = "\(max(from, 1))" } // without a lower end, songs without a year would come, too
+        if to > 0 { p["toYear"] = "\(to)" }
         return try await call("getRandomSongs", p).randomSongs?.song ?? []
     }
 

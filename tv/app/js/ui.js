@@ -203,6 +203,7 @@ var UI = (function () {
       h('div.card-sub', { text: o.sub || '' })
     );
     if (o.playing) el.classList.add('playing');
+    if (o.onOptions) el.addEventListener('options', o.onOptions);
     return el;
   }
 
@@ -224,7 +225,7 @@ var UI = (function () {
     // Der DJ steht vorn, wenn er vom iPhone aus eingerichtet ist
     if (DJ.ready()) {
       cards.unshift(radioCard({ title: 'DJ', sub: T('Sets aus deiner Bibliothek'), icon: 'dj', artName: 'tonalo dj',
-        onClick: function () { DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); }); } }));
+        onClick: function () { DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); }); }, onOptions: function () { Menus.dj(); } }));
     }
     var cur = Player.current();
     if (cur && cur.artist) {
@@ -538,6 +539,7 @@ var Menus = (function () {
       { icon: 'playNext', label: T('Als Nächstes abspielen'), action: function () { Player.playNext([s]); } },
       { icon: 'addQueue', label: T('Zur Warteschlange hinzufügen'), action: function () { Player.enqueue([s]); } },
       { icon: 'radio', label: T('Song-Radio starten'), action: function () { radio(s.id, s); } },
+      DJ.ready() ? { icon: 'dj', label: T('DJ ab hier starten'), action: function () { djFrom([s], ''); } } : null,
       starItem('song', s),
       { icon: 'plus', label: T('Zur Playlist hinzufügen'), action: function () { addToPlaylist([s]); } },
       s.albumId ? { icon: 'album', label: T('Album anzeigen'), action: function () { App.go('album', { id: s.albumId }); } } : null,
@@ -552,6 +554,7 @@ var Menus = (function () {
       { icon: 'shuffle', label: T('Zufallswiedergabe'), action: function () { withSongs(function (s) { Player.playList(s, 0, { shuffle: true }); }); } },
       { icon: 'playNext', label: T('Als Nächstes abspielen'), action: function () { withSongs(Player.playNext); } },
       { icon: 'addQueue', label: T('Zur Warteschlange hinzufügen'), action: function () { withSongs(Player.enqueue); } },
+      DJ.ready() ? { icon: 'dj', label: T('DJ ab hier starten'), action: function () { withSongs(function (s) { djFrom(s, a.name); }); } } : null,
       starItem('album', a),
       { icon: 'plus', label: T('Zur Playlist hinzufügen'), action: function () { withSongs(addToPlaylist); } },
       a.artistId ? { icon: 'artist', label: T('Künstler anzeigen'), action: function () { App.go('artist', { id: a.artistId }); } } : null
@@ -566,6 +569,18 @@ var Menus = (function () {
       { icon: 'artist', label: T('Künstler anzeigen'), action: function () { App.go('artist', { id: a.id }); } }
     ], { head: { coverId: a.coverArt || a.id, title: a.name, sub: T('Künstler|Einzahl'), round: true } });
   }
+
+  // Starts the DJ with something in mind (long press on the DJ, right click on the PC)
+  function dj() {
+    function go(opts) { DJ.start(opts).then(function (ok) { if (ok) App.go('nowplaying'); }); }
+    UI.modal('DJ', [{ icon: 'dj', label: T('Neues Set'), action: function () { go(); } }].concat(DJ.moods().map(function (m) {
+      return { icon: m.icon, label: m.label, action: function () { go({ mood: m.id }); } };
+    }), [{ icon: 'edit', label: T('Eigener Wunsch …'), action: function () {
+      UI.prompt(T('Wunsch an den DJ'), '', T('Los'), function (text) { go({ wish: text }); });
+    } }]));
+  }
+  // The first song plays at once, the DJ goes on from there
+  function djFrom(songs, name) { DJ.start({ songs: songs, name: name }).then(function (ok) { if (ok) App.go('nowplaying'); }); }
 
   // Endlos-Radio aus einem Song (läuft zuerst) oder einem Künstler
   function radio(id, seed) {
@@ -592,9 +607,10 @@ var Menus = (function () {
       { icon: 'shuffle', label: T('Zufallswiedergabe'), action: function () { withSongs(function (s) { Player.playList(s, 0, { shuffle: true }); }); } },
       { icon: 'sparkle', label: T('Smart Shuffle'), action: function () { withSongs(function (s) { Player.playList(s, 0, { shuffle: true, smart: true }); }); } },
       { icon: 'addQueue', label: T('Zur Warteschlange hinzufügen'), action: function () { withSongs(Player.enqueue); } },
+      DJ.ready() ? { icon: 'dj', label: T('DJ ab hier starten'), action: function () { withSongs(function (s) { djFrom(s, p.name); }); } } : null,
       { icon: 'pin', label: UI.Pins.has(p) ? T('Anheften aufheben') : T('Oben anheften'), action: function () { UI.Pins.toggle(p); App.reload(); } }
     ], { head: { coverId: p.coverArt || p.id, title: p.name, sub: T('Playlist') } });
   }
 
-  return { song: song, album: album, artist: artist, radio: radio, artistShuffle: artistShuffle, addToPlaylist: addToPlaylist, ownPlaylist: ownPlaylist, playlist: playlistMenu };
+  return { song: song, album: album, artist: artist, radio: radio, dj: dj, artistShuffle: artistShuffle, addToPlaylist: addToPlaylist, ownPlaylist: ownPlaylist, playlist: playlistMenu };
 })();

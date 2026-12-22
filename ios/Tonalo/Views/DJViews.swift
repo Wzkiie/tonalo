@@ -80,7 +80,7 @@ struct DJSettingsView: View {
                 }
                 .disabled(testing || !dj.configured)
             } footer: {
-                Text("Sent per set: title, artist, album, genre, year and the favorite mark of about 150 songs, the last few songs the DJ played, and your wish if you type one. Never sent: your server address, your login, covers, your listening history or anything about audiobooks. At most 20 requests an hour.")
+                Text("Sent per set: title, artist, album, genre, year and the favorite mark of about 150 songs, the last few songs the DJ played or you skipped, and your wish. Never sent: your server address, your login, covers, your listening history or anything about audiobooks. At most 20 requests an hour.")
             }
 
             Section {
@@ -183,6 +183,65 @@ struct DJCard: View {
         MixCard(title: "DJ", subtitle: "Sets picked from your library", icon: "sparkles", hue: 0.88, size: size) {
             if let problem = await app.player.dj.start() { app.notify(problem) }
         }
+        .modifier(DJWishMenu())
+    }
+}
+
+/// Ways to start the DJ with something in mind: its moods, or a wish of one's own.
+private struct DJMoodButtons: View {
+    @Environment(AppModel.self) private var app
+    @Binding var asking: Bool
+
+    var body: some View {
+        ForEach(DJ.moods) { mood in
+            Button { start(mood: mood.id) } label: { Label(LocalizedStringKey(mood.title), systemImage: mood.icon) }
+        }
+        Divider()
+        Button { asking = true } label: { Label("Your own wish…", systemImage: "text.bubble") }
+    }
+
+    private func start(mood: String) {
+        Task { if let problem = await app.player.dj.start(mood: mood) { app.notify(problem) } }
+    }
+}
+
+/// Asks for a wish and starts the DJ with it.
+private struct DJWishPrompt: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Binding var asking: Bool
+    @State private var wish = ""
+
+    func body(content: Content) -> some View {
+        content.alert("Start DJ with a wish", isPresented: $asking) {
+            TextField("A wish, e.g. calm for the evening", text: $wish)
+            Button("Cancel", role: .cancel) { wish = "" }
+            Button("Start") {
+                let text = wish
+                wish = ""
+                Task { if let problem = await app.player.dj.start(wish: text) { app.notify(problem) } }
+            }
+        }
+    }
+}
+
+/// The moods on a long press.
+struct DJWishMenu: ViewModifier {
+    @State private var asking = false
+    func body(content: Content) -> some View {
+        content.contextMenu { DJMoodButtons(asking: $asking) }.modifier(DJWishPrompt(asking: $asking))
+    }
+}
+
+/// The same moods behind a small symbol, so nobody has to know about the long press.
+private struct DJWishButton: View {
+    @State private var asking = false
+    var body: some View {
+        Menu { DJMoodButtons(asking: $asking) } label: {
+            Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.subtle)
+                .frame(width: 44, height: 56).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Start DJ with a wish")
+        .modifier(DJWishPrompt(asking: $asking))
     }
 }
 
@@ -288,11 +347,13 @@ struct DJHomeTile: View {
                 .frame(width: 44)
             }
             .frame(height: 56)
+            .padding(.trailing, 40) // room for the moods
             .background(Color.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
         }
         .accessibilityLabel("DJ")
+        .overlay(alignment: .trailing) { DJWishButton().disabled(dj.busy) }
     }
 }
 
@@ -342,9 +403,6 @@ private struct DJSheet: View {
     @State private var wish = ""
     @State private var problem: String?
 
-    /// Wishes that need no typing. The text in English is what goes to the model, like a typed wish would.
-    private static let moods = DJ.moods
-
     var body: some View {
         let dj = app.player.dj
         let next = Array(app.player.upNext.prefix(8))
@@ -388,10 +446,18 @@ private struct DJSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     heading("Steer the DJ")
                     ChipFlow(spacing: 8) {
-                        chip("More like this", icon: "plus") { await dj.change(.more) }
-                        chip("Something else", icon: "shuffle") { await dj.change(.mood) }
-                        ForEach(Self.moods, id: \.wish) { mood in
-                            chip(LocalizedStringKey(mood.title), icon: mood.icon) { await dj.change(.wish(mood.wish)) }
+                        chip(Text("More like this"), icon: "plus") { await dj.change(.more) }
+                        chip(Text("Something else"), icon: "shuffle") { await dj.change(.mood) }
+                        ForEach(DJ.moods) { mood in
+                            let on = dj.wish?.id == mood.id
+                            chip(Text(LocalizedStringKey(mood.title)), icon: on ? "xmark" : mood.icon, on: on) {
+                                if on { dj.clearWish(); return nil }
+                                return await dj.change(.set(mood.id))
+                            }
+                        }
+                        // A typed wish stays until it is taken back
+                        if let wish = dj.wish, wish.id == nil {
+                            chip(Text(verbatim: "“\(wish.label)”"), icon: "xmark", on: true) { dj.clearWish(); return nil }
                         }
                     }
                     HStack(spacing: 8) {
@@ -439,16 +505,18 @@ private struct DJSheet: View {
         run { await app.player.dj.change(.wish(text)) }
     }
 
-    private func chip(_ title: LocalizedStringKey, icon: String, _ work: @escaping () async -> String?) -> some View {
+    private func chip(_ title: Text, icon: String, on: Bool = false, _ work: @escaping () async -> String?) -> some View {
         Button { run(work) } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accent)
-                Text(title).font(.system(size: 14, weight: .medium))
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(on ? .black : Color.accent)
+                title.font(.system(size: 14, weight: .medium)).lineLimit(1).foregroundStyle(on ? .black : .white)
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Capsule().fill(.white.opacity(0.10)))
+            .background(Capsule().fill(on ? Color.accent : .white.opacity(0.10)))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityHint(on ? Text("Removes the wish") : Text(verbatim: ""))
         .disabled(app.player.dj.busy)
         .opacity(app.player.dj.busy ? 0.45 : 1)
     }

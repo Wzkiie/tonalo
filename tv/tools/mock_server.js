@@ -33,8 +33,9 @@ ARTISTS.forEach((name, a) => {
   const ar = { id: 'ar' + a, name, coverArt: 'ar' + a, albumCount: 0 };
   artists.push(ar);
   const nAlb = 2 + Math.floor(rnd() * 2);
+  // MOCK_YEAR=1975: albums from that year on, to try wishes for older or newer songs
   for (let b = 0; b < nAlb; b++) {
-    const id = `al${a}_${b}`, year = 2012 + Math.floor(rnd() * 14), genre = pick(GENRES);
+    const id = `al${a}_${b}`, from = +process.env.MOCK_YEAR || 2012, year = from + Math.floor(rnd() * (2026 - from)), genre = pick(GENRES);
     const al = { id, name: pick(ADJ) + ' ' + pick(NOUN), artist: name, artistId: ar.id, year, genre, coverArt: id, songCount: 0, duration: 0,
       created: new Date(2026, 0, 1 + a * 3 + b).toISOString() };
     const nTr = 8 + Math.floor(rnd() * 5);
@@ -95,6 +96,7 @@ function wav(sec) {
 }
 const WAV = wav(+process.env.MOCK_WAV_SEC || 180);
 const cutDone = new Set(), truncSeen = new Map();
+let converting = 0;
 const FILE_BYTES = (+process.env.MOCK_FILE_MB || 0) * 1048576, FILE_PIECE = Buffer.alloc(65536);
 
 // MOCK_VERSION pretends to be another server version – a second instance with a different one stands in for a foreign server
@@ -231,6 +233,11 @@ function handle(req, res, u) {
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': process.env.MOCK_FILE_MB ? FILE_BYTES : WAV.length, 'Accept-Ranges': 'bytes' });
         // MOCK_TRANSCODE_MS=<ms>: a whole-file request waits that long first, like a server converting the song,
         // then MOCK_FILE_MB=<n> megabytes arrive in small pieces, like a real download
+        // MOCK_LOG shows how many of them run at the same time
+        if (process.env.MOCK_TRANSCODE_MS && process.env.MOCK_LOG) {
+          console.log('CONVERTING', ++converting, q.id);
+          res.on('close', () => { converting--; });
+        }
         if (process.env.MOCK_TRANSCODE_MS) return setTimeout(() => {
           if (!process.env.MOCK_FILE_MB) return res.end(WAV);
           let left = FILE_BYTES;
@@ -274,7 +281,8 @@ function handle(req, res, u) {
       case 'getPlaylists': body = ok({ playlists: { playlist: playlists.map(p => Object.assign({}, p, { entry: undefined })) } }); break;
       case 'getPlaylist': body = ok({ playlist: byId(playlists, q.id) }); break;
       case 'getGenres': body = ok({ genres: { genre: GENRES.map(g => ({ value: g, albumCount: albums.filter(a => a.genre === g).length, songCount: songs.filter(s => s.genre === g).length })) } }); break;
-      case 'getRandomSongs': body = ok({ randomSongs: { song: songs.filter(s => !q.genre || s.genre === q.genre).sort(() => Math.random() - 0.5).slice(0, +q.size || 10) } }); break;
+      case 'getRandomSongs': body = ok({ randomSongs: { song: songs.filter(s => (!q.genre || s.genre === q.genre) && (!q.fromYear || (s.year || 0) >= +q.fromYear) && (!q.toYear || (s.year || 0) <= +q.toYear))
+        .map(s => starred.song.find(x => x.id === s.id) || s).sort(() => Math.random() - 0.5).slice(0, +q.size || 10) } }); break;
       case 'getInternetRadioStations': {
         const host = 'http://' + req.headers.host;
         body = ok({ internetRadioStations: { internetRadioStation: [

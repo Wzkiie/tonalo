@@ -31,7 +31,10 @@ jobs:
           fi
 
       - name: JavaScript-Syntax prüfen
-        run: for f in tv/app/js/*.js tv/app/js/lang/*.js; do node --check "$f"; done
+        run: for f in tv/app/js/*.js tv/app/js/lang/*.js tv/service/*.js desktop/*.js; do node --check "$f"; done
+
+      - name: Queue, accounts and link service
+        run: node tv/tools/logic_test.js
 
       - name: Übersetzungen vollständig?
         run: node tv/tools/i18n_check.js

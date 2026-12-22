@@ -1,0 +1,26 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Syntax
+        run: for f in tv/app/js/*.js tv/app/js/lang/*.js tv/service/*.js desktop/*.js; do node --check "$f"; done
+
+      - name: Queue, accounts and link service
+        run: node tv/tools/logic_test.js
+
+      - name: Translations
+        run: node tv/tools/i18n_check.js

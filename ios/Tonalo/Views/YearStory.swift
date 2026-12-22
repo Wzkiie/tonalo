@@ -859,6 +859,7 @@ private struct CoverWall: View {
     @Environment(StoryModel.self) private var model
     let ids: [String]
     let animate: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom = 1.0
 
     var body: some View {
@@ -889,7 +890,7 @@ private struct CoverWall: View {
         .overlay(RadialGradient(colors: [.clear, .black.opacity(0.75)], center: .center, startRadius: 80, endRadius: 520))
         .overlay { StoryGrain() }
         .ignoresSafeArea()
-        .onAppear { if animate { withAnimation(.linear(duration: 12)) { zoom = 1.25 } } }
+        .onAppear { if animate, !reduceMotion { withAnimation(.linear(duration: 12)) { zoom = 1.25 } } }
     }
 }
 
@@ -1468,7 +1469,8 @@ struct YearStoryTile: View {
     /// The year to offer on the home page, if it's the season and there's enough of it: not for a handful of songs.
     static func load(_ app: AppModel) async -> YearReview? {
         guard let year = season, !isHidden(year) else { return nil }
-        let found = YearReview(year: year, listens: await ListenLog.load(app.currentId))
+        let listens = await ListenLog.load(app.currentId)
+        let found = await Task.detached { YearReview(year: year, listens: listens) }.value
         return found.listens >= 10 ? found : nil
     }
 

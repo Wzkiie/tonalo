@@ -197,8 +197,9 @@ var API = (function () {
         return A(r.genres && r.genres.genre).sort(function (a, b) { return (b.albumCount || 0) - (a.albumCount || 0); });
       });
     },
-    randomSongs: function (size, genre) {
-      return call('getRandomSongs', { size: size || 100, genre: genre }).then(function (r) { return A(r.randomSongs && r.randomSongs.song); });
+    // from, to: only songs with a year in between
+    randomSongs: function (size, genre, from, to) {
+      return call('getRandomSongs', { size: size || 100, genre: genre || undefined, fromYear: from || (to ? 1 : undefined), toYear: to || undefined }).then(function (r) { return A(r.randomSongs && r.randomSongs.song); });
     },
     starred: function () {
       return call('getStarred2').then(function (r) {

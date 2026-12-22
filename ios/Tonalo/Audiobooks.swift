@@ -337,7 +337,8 @@ final class AudiobookLibrary {
     }
 
     private func saveState() {
-        guard let file = stateFile else { return }
+        // Not before the account's own state is loaded: what is in memory would overwrite it
+        guard let file = stateFile, restoredFor == app?.currentId else { return }
         AudiobookFiles.prepare()
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let state = SavedBookState(favorites: favorites, inProgress: inProgress, progress: Array(progress.values), unsent: unsent, authors: favoriteAuthors)
@@ -390,13 +391,23 @@ final class AudiobookLibrary {
     }
 
     /// Tells the server where a downloaded book stands; without a connection it's sent on the next occasion.
-    func saveProgress(item: String, episode: String?, currentTime: Double, duration: Double) {
+    /// `account`: who heard it, when that may no longer be the open account.
+    func saveProgress(item: String, episode: String?, currentTime: Double, duration: Double, account: UUID? = nil) {
         var entry = ABSProgress(libraryItemId: item, episodeId: episode)
         entry.currentTime = currentTime
         entry.progress = duration > 0 ? min(1, currentTime / duration) : 0
         entry.isFinished = duration > 0 && currentTime >= duration - 5
         entry.lastUpdate = Date().timeIntervalSince1970 * 1000
         entry.duration = duration
+        if let account, account != app?.currentId {
+            // Kept in that account's own state, sent when it is open again
+            let file = AudiobookFiles.folder(account.uuidString).appendingPathComponent("state.json")
+            guard let data = try? Data(contentsOf: file), var saved = try? JSONDecoder().decode(SavedBookState.self, from: data) else { return }
+            saved.unsent.removeAll { $0.key == entry.key }
+            saved.unsent.append(entry)
+            if let data = try? JSONEncoder().encode(saved) { try? data.write(to: file, options: .atomic) }
+            return
+        }
         progress[entry.key] = entry
         unsent.removeAll { $0.key == entry.key }
         unsent.append(entry)
@@ -404,12 +415,34 @@ final class AudiobookLibrary {
         Task { await sendUnsent() }
     }
 
+    /// The server has a newer position through the playback session: an older one kept for later must not follow.
+    func reached(item: String, episode: String?) {
+        let key = ABSProgress.key(item, episode)
+        guard unsent.contains(where: { $0.key == key }) else { return }
+        unsent.removeAll { $0.key == key }
+        saveState()
+    }
+
     private func sendUnsent() async {
         struct Body: Encodable { let currentTime: Double?; let progress: Double?; let isFinished: Bool?; let duration: Double? }
+        let account = app?.currentId
         for entry in unsent {
             let path = "/api/me/progress/\(entry.libraryItemId)" + (entry.episodeId.map { "/\($0)" } ?? "")
+            // Heard further on another device since: that one counts (two minutes of room for clocks that differ)
+            let there = try? await get(ABSProgress.self, path)
+            guard app?.currentId == account else { return }
+            if let newer = there?.lastUpdate, newer > (entry.lastUpdate ?? 0) + 120_000 {
+                unsent.removeAll { $0.key == entry.key && $0.lastUpdate == entry.lastUpdate }
+                if progress[entry.key]?.lastUpdate == entry.lastUpdate { progress[entry.key] = there }
+                continue
+            }
             let body = Body(currentTime: entry.currentTime, progress: entry.progress, isFinished: entry.isFinished, duration: entry.duration)
-            guard (try? await send(path, method: "PATCH", body: body, timeout: 10)) != nil else { return }
+            do { _ = try await send(path, method: "PATCH", body: body, timeout: 10) } catch {
+                // The server turned this one down (a book it no longer has): the others still go. Anything else: next time
+                if (error as NSError).domain == "Audiobookshelf", app?.currentId == account { continue }
+                return
+            }
+            guard app?.currentId == account else { return }
             unsent.removeAll { $0.key == entry.key && $0.lastUpdate == entry.lastUpdate }
         }
         saveState()
@@ -573,8 +606,9 @@ final class AudiobookLibrary {
 
     // MARK: Requests
 
-    func send(_ path: String, method: String = "GET", body: (any Encodable)? = nil, timeout: TimeInterval = 20) async throws -> Data {
-        guard let first = server else { throw AudiobookError.notConnected }
+    /// `on`: the server of an account that may no longer be the open one.
+    func send(_ path: String, method: String = "GET", body: (any Encodable)? = nil, timeout: TimeInterval = 20, on other: AudiobookServer? = nil) async throws -> Data {
+        guard let first = other ?? server else { throw AudiobookError.notConnected }
         let bodyData = try body.map { try JSONEncoder().encode($0) }
         func attempt(_ s: AudiobookServer) async throws -> (Data, Int) {
             guard let url = URL(string: s.url + path) else { throw AudiobookError.unexpected }
@@ -590,7 +624,7 @@ final class AudiobookLibrary {
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         }
         var (data, status) = try await attempt(first)
-        if status == 401, await refreshToken(), let again = server { (data, status) = try await attempt(again) }
+        if status == 401, first.url == server?.url, first.username == server?.username, await refreshToken(), let again = server { (data, status) = try await attempt(again) }
         guard (200..<300).contains(status) else {
             if status == 401 { throw AudiobookError.login }
             throw NSError(domain: "Audiobookshelf", code: status, userInfo: [NSLocalizedDescriptionKey: String(localized: "The server answered with error \(status).")])
@@ -872,9 +906,14 @@ final class AudiobookLibrary {
     }
 
     /// Tells the server the position and how much was really listened to since the last time.
-    func syncSession(_ id: String, currentTime: Double, timeListened: Double, duration: Double, close: Bool = false) async throws {
+    func syncSession(_ id: String, currentTime: Double, timeListened: Double, duration: Double, close: Bool = false, on server: AudiobookServer? = nil) async throws {
         struct Body: Encodable { let currentTime: Double; let timeListened: Double; let duration: Double }
         _ = try await send("/api/session/\(id)/\(close ? "close" : "sync")", method: "POST",
-                           body: Body(currentTime: currentTime, timeListened: timeListened, duration: duration), timeout: 10)
+                           body: Body(currentTime: currentTime, timeListened: timeListened, duration: duration), timeout: 10, on: server)
+    }
+
+    /// Ends a session without saying anything about the position.
+    func closeSession(_ id: String, on server: AudiobookServer? = nil) async throws {
+        _ = try await send("/api/session/\(id)/close", method: "POST", timeout: 10, on: server)
     }
 }

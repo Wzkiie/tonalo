@@ -63,6 +63,8 @@ var Link = (function () {
     if ('pairCode' in msg) showCode(msg.pairCode, msg.pairName, msg.guest, msg.pairVia);
     if (msg.paired) U.toast(msg.guest ? T('{device} ist der Jukebox beigetreten', { device: msg.paired }) : T('{device} ist jetzt verbunden', { device: msg.paired }), 4000);
     if (msg.command) run(msg.command);
+    // The own iPhone compares the year in music. Only for the account that is open here
+    if (msg.year && App.account() && App.account().id === msg.year.account) call('year', { ask: msg.year.ask, answer: YearLog.sync(msg.year.q) });
     if (msg.connected) { if (U.desktop) Desktop.linked(msg.connected); else chip(msg.connected); }
   }
 
@@ -133,6 +135,8 @@ var Link = (function () {
     if (c.by && App.bookMode()) return;
     switch (c.cmd) {
       case 'play':
+        // A DJ session moves over with its wish – before the songs, the next set may be asked for right away
+        if (c.songs && c.songs.length && c.context && c.context.kind === 'dj' && !c.by) DJ.adopt(c.dj);
         if (c.songs && c.songs.length) Player.playList(c.songs, c.index || 0, { shuffle: !!c.shuffle, keepStart: !c.shuffle || c.index > 0, context: c.context || null, at: +c.position || 0 });
         break;
       case 'station': if (c.station) Player.playStation(c.station, c.list || null); break;
@@ -140,7 +144,13 @@ var Link = (function () {
       case 'playNext': if (c.songs && c.songs.length) ownHearts(c).then(function (songs) { Player.playNext(songs); }); break;
       case 'enqueue': if (c.songs && c.songs.length) ownHearts(c).then(function (songs) { Player.enqueue(songs); }); break;
       // Der DJ (auf dem iPhone) baut ein neues Set: alles nach dem laufenden Song wird ersetzt
-      case 'upNext': if (c.songs && c.songs.length) ownHearts(c).then(function (songs) { Player.replaceUpNext(songs, c.context && c.context.kind === 'dj' ? { kind: 'dj', name: 'DJ' } : undefined); }); break;
+      case 'upNext': if (c.songs && c.songs.length) ownHearts(c).then(function (songs) {
+        var dj = !!c.context && c.context.kind === 'dj';
+        if (dj && c.dj) DJ.adopt(c.dj);
+        Player.replaceUpNext(songs, dj ? { kind: 'dj', name: 'DJ' } : undefined);
+      }); break;
+      case 'djStop': if (DJ.playing()) DJ.stop(); break;
+      case 'djWish': if (DJ.playing()) DJ.clearWish(); break;
       case 'toggle': Player.toggle(); break;
       case 'play-pause': if (c.playing) Player.play(); else Player.pause(); break;
       case 'next': Player.next(); break;
@@ -213,7 +223,8 @@ var Link = (function () {
       offset: from,
       shuffle: Player.shuffle(),
       repeat: Player.repeat(),
-      context: ctx ? { kind: ctx.kind, name: ctx.name, id: ctx.id } : null
+      context: ctx ? { kind: ctx.kind, name: ctx.name, id: ctx.id } : null,
+      dj: ctx && ctx.kind === 'dj' ? DJ.share() : null
     };
   }
 
@@ -223,7 +234,7 @@ var Link = (function () {
     pushTimer = setTimeout(function () {
       lastPush = Date.now();
       lastPos = App.bookMode() ? Book.position() : Player.position();
-      call('state', { state: snapshot() });
+      call('state', { state: Object.assign(snapshot(), { heard: YearLog.rev() }) });
     }, 150);
   }
 

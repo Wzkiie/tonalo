@@ -231,7 +231,7 @@ struct RootView: View {
                 app.checkRoute(); app.tv.start()
                 Task { await app.player.checkServerQueue(); await app.player.flushScrobbles(); await app.downloads.keepUp() }
             }
-            if phase == .background { app.player.syncBeforeLeaving(); app.tv.stop(); app.downloads.saveNow(wait: true) }
+            if phase == .background { app.player.syncBeforeLeaving(); app.tv.stop(); app.downloads.saveNow(wait: true); DownloadSession.shared.handOver() }
         }
     }
 

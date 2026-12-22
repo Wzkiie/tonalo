@@ -236,10 +236,18 @@ http.createServer((req, res) => {
     if ((x = m(/^\/api\/session\/([^/]+)\/(sync|close)$/)) && req.method === 'POST') {
       const s = sessions.get(x[1]);
       if (!s) { console.log('SESSION unknown', x[2]); return json(404, 'Not found'); }
-      save(s.libraryItemId, s.episodeId, body.currentTime, s.duration);
-      console.log('SESSION', x[2], 'at', Math.round(body.currentTime), 'listened', Math.round(body.timeListened));
+      // Closing without a position leaves the progress alone, like the real server
+      if (body.currentTime == null) console.log('SESSION', x[2], 'without a position');
+      else {
+        save(s.libraryItemId, s.episodeId, body.currentTime, s.duration);
+        console.log('SESSION', x[2], 'at', Math.round(body.currentTime), 'listened', Math.round(body.timeListened));
+      }
       if (x[2] === 'close') sessions.delete(x[1]);
       return json(200, {});
+    }
+    if ((x = m(/^\/api\/me\/progress\/([^/]+)(?:\/([^/]+))?$/)) && req.method === 'GET') {
+      const p = progress.get(x[2] ? x[1] + '/' + x[2] : x[1]);
+      return p ? json(200, p) : json(404, 'Not found');
     }
     if ((x = m(/^\/api\/me\/progress\/([^/]+)(?:\/([^/]+))?$/)) && req.method === 'PATCH') {
       const key = x[2] ? x[1] + '/' + x[2] : x[1];
