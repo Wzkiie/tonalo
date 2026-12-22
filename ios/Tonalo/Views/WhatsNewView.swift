@@ -22,6 +22,16 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
+        AppRelease(version: "1.7.0", items: [
+            .init(icon: "sparkles", color: .purple, title: "A DJ that listens to you",
+                  text: "Wishes like “80s”, a genre or “only” one artist now decide which songs are played, set after set. Sets are longer and repeat less, and you can start right with a mood."),
+            .init(icon: "heart.fill", color: .red, title: "It gets to know you",
+                  text: "The DJ picks more of what you love and play a lot, and less of what you keep skipping. What it learns from skipping stays on your device."),
+            .init(icon: "arrow.triangle.2.circlepath", color: .blue, title: "One year in music on all devices",
+                  text: "Your iPhone compares what you heard with your paired computer and TV, encrypted in your home network. iPhone and computer show the same year. Needs Tonalo 1.12 there."),
+            .init(icon: "magnifyingglass", color: .orange, title: "Top results first",
+                  text: "Search shows the best matches further up, albums too."),
+        ]),
         AppRelease(version: "1.6.1", items: [
             .init(icon: "sparkles", color: .purple, title: "Your year as a story",
                   text: "Home shows your year in music as a story: minutes, top songs, artists, genres and more, card by card, with your own songs behind it. Share a card or save your top songs as a playlist. December and January by default, other months in Settings. Your year is always in the profile menu."),

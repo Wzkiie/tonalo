@@ -1,5 +1,5 @@
 /* Hilfsfunktionen. Zielplattform: webOS 5 (Chromium 68) -> kein ?. / ?? / Array.flat */
-var APP_VERSION = '1.11.11'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+var APP_VERSION = '1.12.0'; // muss zu appinfo.json passen (build_ipk.py prüft das)
 var U = (function () {
   'use strict';
 
@@ -58,7 +58,8 @@ var U = (function () {
     get: function (k, def) {
       try { var v = localStorage.getItem('nd.' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
     },
-    set: function (k, v) { try { localStorage.setItem('nd.' + k, JSON.stringify(v)); } catch (e) { /* voll/gesperrt */ } },
+    // false: voll oder gesperrt
+    set: function (k, v) { try { localStorage.setItem('nd.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
     del: function (k) { try { localStorage.removeItem('nd.' + k); } catch (e) { /* egal */ } }
   };
 
@@ -66,7 +67,7 @@ var U = (function () {
   var ns = 'none';
   var ustore = {
     get: function (k, def) { return store.get('u.' + ns + '.' + k, def); },
-    set: function (k, v) { store.set('u.' + ns + '.' + k, v); },
+    set: function (k, v) { return store.set('u.' + ns + '.' + k, v); },
     setNs: function (id) { ns = id; },
     peek: function (id, k, def) { return store.get('u.' + id + '.' + k, def); },
     clear: function (id) {
@@ -101,6 +102,7 @@ var U = (function () {
   var toastTimer;
   function toast(msg, ms) {
     var t = $('#toast');
+    if (!msg) { clearTimeout(toastTimer); t.classList.add('hidden'); return; } // takes back a message that is still up
     t.textContent = msg;
     t.classList.remove('hidden');
     clearTimeout(toastTimer);
