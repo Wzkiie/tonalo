@@ -25,7 +25,7 @@ var Desktop = (function () {
   Nav.onKey(function (e, code) {
     if (code === 32 && !typing() && mainOpen()) { if (App.bookMode()) Book.toggle(); else Player.toggle(); return true; }
     if (!(e.ctrlKey || e.metaKey) || !mainOpen()) return false;
-    if (code === 70) { App.go('search', null, { root: true }); return true; }
+    if (code === 70) { Shell.focusSearch(); return true; }
     // Bei einem Hörbuch springen die Pfeile: Kapitel statt Song
     if (code === Nav.KEY.RIGHT && !typing()) { if (App.bookMode()) Book.nextChapter(); else Player.next(); return true; }
     if (code === Nav.KEY.LEFT && !typing()) { if (App.bookMode()) Book.prevChapter(); else Player.prev(); return true; }
@@ -321,7 +321,7 @@ var Desktop = (function () {
       fillChips();
       send.disabled = busy;
       hint.textContent = T('Ersetzt die Songs nach dem aktuellen. Wünsche gehen an {host}.', { host: (info && info.host) || DJ.providerName() });
-      var q = Player.queue(), i = Player.index(), list = q.slice(i + 1, i + 9);
+      var q = Player.queue(), i = Player.index(), list = q.slice(i + 1, i + 21);
       var key = list.map(function (s) { return s.id; }).join(',');
       if (key !== shown) {
         shown = key;

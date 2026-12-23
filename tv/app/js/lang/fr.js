@@ -234,7 +234,6 @@ I18N.add('fr', {
   // Windows-App
   '<b>Leertaste</b> Play/Pause · <b>Strg + ← / →</b> Song wechseln · <b>Strg + F</b> Suchen · <b>Esc</b> zurück<br>': '<b>Espace</b> Lecture/Pause · <b>Ctrl + ← / →</b> Changer de titre · <b>Ctrl + F</b> Rechercher · <b>Échap</b> Retour<br>',
   '<b>Rechtsklick</b> Optionen · <b>Strg + Plus / Minus</b> größer, kleiner · <b>Strg + 0</b> Standardgröße': '<b>Clic droit</b> Options · <b>Ctrl + Plus / Moins</b> Agrandir, réduire · <b>Ctrl + 0</b> Taille normale',
-  'Automatisch (Sprache von Windows)': 'Automatique (langue de Windows)',
   'Das Update wird geladen, danach startet Tonalo neu.': 'La mise à jour est téléchargée, puis Tonalo redémarre.',
   'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den PC auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.': 'Dans Tonalo sur ton iPhone, tu vois ce qui joue ici et tu peux choisir la musique pour le PC. Les invités de la Jukebox peuvent ajouter des titres et passer. Connexion sous « Devices » dans l’app iPhone ; les invités rejoignent sous « Jukebox ».',
   'Aus: iPhones finden diesen PC nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.': 'Désactivé : les iPhone ne trouvent pas ce PC et ne peuvent pas l’atteindre – utile sur un Wi-Fi inconnu, à l’hôtel ou au café.',

@@ -46,7 +46,8 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
 
   // Nur die eigene Seite – Links (Hilfe, GitHub) gehen in den Browser
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The page may reload itself (a new language needs that), but go nowhere else
+  win.webContents.on('will-navigate', (e) => { if (e.url !== win.webContents.getURL()) e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);

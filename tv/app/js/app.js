@@ -357,6 +357,7 @@ var App = (function () {
     U.$$('.nav-item').forEach(function (b) { b.classList.toggle('active', b.dataset.view === rootName()); });
     U.$('#miniplayer').classList.toggle('np-hidden', entry.name === 'nowplaying' || entry.name === 'bookplayer');
     syncMiniLayout();
+    if (U.desktop) Shell.view(entry);
     if (fresh) {
       entry.pendingFocus = true;
       // Fokus erst setzen, wenn Inhalte geladen sind (viewReady); bis dahin auf die Ansicht selbst
@@ -663,6 +664,7 @@ var App = (function () {
     updateUserBadge();
     offerRemoteQueue();
     stack = [];
+    if (U.desktop) Shell.start();
     go(settings.startView === 'nowplaying' && !Player.current() ? 'home' : settings.startView, null, { root: true });
   }
 
@@ -719,7 +721,7 @@ var App = (function () {
     U.$('#mp-next').addEventListener('click', function () { if (bookMode()) Book.skipForward(); else Player.next(); });
     U.$('#mp-shuffle').addEventListener('click', function () { Player.cycleShuffle(); });
     U.$('#mp-repeat').addEventListener('click', function () { Player.cycleRepeat(); });
-    U.$('#mp-queue').addEventListener('click', function () { go('queue'); });
+    U.$('#mp-queue').addEventListener('click', function () { if (U.desktop) Shell.togglePanel(); else go('queue'); });
     U.$('#mp-lyrics').addEventListener('click', function () { U.ustore.set('lyricsOn', true); go('nowplaying'); });
     U.$('#mp-heart').addEventListener('click', function () {
       var s = Player.current(); if (!s) return;

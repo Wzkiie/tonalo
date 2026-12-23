@@ -122,6 +122,8 @@ var UI = (function () {
       h('div.card-sub', { text: opts.sub || '' })
     );
     if (opts.onOptions) el.addEventListener('options', opts.onOptions);
+    // With a mouse the round button plays at once, the rest of the card opens it
+    if (U.desktop && opts.onPlay) U.$('.card-play', el).addEventListener('click', function (e) { e.stopPropagation(); opts.onPlay(); });
     return el;
   }
 
@@ -131,6 +133,7 @@ var UI = (function () {
       title: a.name || a.title,
       sub: (a.year ? a.year + ' • ' : '') + (a.artist || ''),
       onClick: function () { App.go('album', { id: a.id }); },
+      onPlay: function () { API.album(a.id).then(function (x) { var s = U.asArray(x.song); if (s.length) Player.playList(s, 0); }).catch(App.error); },
       onOptions: function () { Menus.album(a); }
     });
   }
@@ -174,6 +177,7 @@ var UI = (function () {
       sub: (Pins.has(p) ? T('Angeheftet') + ' • ' : '') + (p.owner ? T('Von {name}', { name: p.owner }) + ' • ' : '') + T.n(p.songCount || 0, '{n} Song', '{n} Songs'),
       // Die Kopfzeile der Seite kommt aus der Liste und steht sofort da, die Songs laden danach
       onClick: function () { App.go('playlist', { id: p.id, name: p.name, coverArt: p.coverArt, owner: p.owner, count: p.songCount, pub: p.public }); },
+      onPlay: function () { API.playlist(p.id).then(function (x) { var s = U.asArray(x.entry); if (s.length) Player.playList(s, 0); }).catch(App.error); },
       onOptions: function () { Menus.playlist(p); }
     });
     // Pin-Knopf auf der Karte: am PC immer sichtbar, am Fernseher bei Fokus (dort geht es auch über die Playlist-Seite)
@@ -274,7 +278,13 @@ var UI = (function () {
         if (items.length < pageSize) done = true;
         if (!offset) el.appendChild(h('div.empty', { text: T('Nichts gefunden.') }));
         loading = false;
+        if (U.desktop && !done) watchEnd();
       }).catch(function (e) { loading = false; App.error(e); });
+    }
+    // Scrolling with the wheel never focuses the last cards, so the end of the list loads the next page itself
+    function watchEnd() {
+      var o = new IntersectionObserver(function (seen) { if (seen.some(function (x) { return x.isIntersecting; })) { o.disconnect(); more(); } }, { rootMargin: '600px' });
+      o.observe(el.lastElementChild);
     }
     el.addEventListener('navfocus', function (e) {
       var idx = Array.prototype.indexOf.call(el.children, e.target);
@@ -326,12 +336,21 @@ var UI = (function () {
         var heart = U.$('.t-heart', row);
         heart.classList.add('click');
         heart.addEventListener('click', function (e) { e.stopPropagation(); toggleSong(s); });
+        // Artist and album in the row lead there, as links do
+        link(U.$('.t-artist', row), s.artistId, 'artist');
+        link(U.$('.t-album', row), s.albumId, 'album');
       }
       var more = h('button.t-more.focusable', { onclick: openMenu }, icon('more'));
       list.appendChild(h('div.track-row', null, row, more));
     });
     if (!songs.length) list.appendChild(h('div.empty', { text: T('Keine Songs.') }));
     return list;
+  }
+
+  function link(el, id, view) {
+    if (!el || !id) return;
+    el.classList.add('to');
+    el.addEventListener('click', function (e) { e.stopPropagation(); App.go(view, { id: id }); });
   }
 
   // Herz in der Liste: gefüllt = Favorit. Am PC steht beim Überfahren ein leeres Herz zum Anklicken da.

@@ -235,7 +235,6 @@ I18N.add('tr', {
   // Windows-App
   '<b>Leertaste</b> Play/Pause · <b>Strg + ← / →</b> Song wechseln · <b>Strg + F</b> Suchen · <b>Esc</b> zurück<br>': '<b>Boşluk</b> Oynat/Duraklat · <b>Ctrl + ← / →</b> Şarkı değiştir · <b>Ctrl + F</b> Ara · <b>Esc</b> Geri<br>',
   '<b>Rechtsklick</b> Optionen · <b>Strg + Plus / Minus</b> größer, kleiner · <b>Strg + 0</b> Standardgröße': '<b>Sağ tık</b> Seçenekler · <b>Ctrl + Artı / Eksi</b> Büyüt, küçült · <b>Ctrl + 0</b> Varsayılan boyut',
-  'Automatisch (Sprache von Windows)': 'Otomatik (Windows dili)',
   'Das Update wird geladen, danach startet Tonalo neu.': 'Güncelleme indirilir, ardından Tonalo yeniden başlar.',
   'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den PC auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.': 'iPhone’undaki Tonalo’da burada ne çaldığını görür ve PC için müzik seçebilirsin. Jukebox misafirleri şarkı ekleyip geçebilir. iPhone uygulamasında “Devices” bölümünden bağlan; misafirler “Jukebox” bölümünden katılır.',
   'Aus: iPhones finden diesen PC nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.': 'Kapalı: iPhone’lar bu bilgisayarı bulamaz ve ona ulaşamaz – otel veya kafe gibi yabancı Wi-Fi ağlarında işe yarar.',

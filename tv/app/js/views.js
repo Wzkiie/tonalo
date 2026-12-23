@@ -468,6 +468,7 @@ var Views = (function () {
     function run() {
       var q = input.value.trim();
       U.ustore.set('lastSearch', q);
+      if (U.desktop) Shell.searched(q);
       if (q.length < 2) { browseAll(); return; }
       var my = ++seq;
       results.innerHTML = '';
@@ -514,7 +515,12 @@ var Views = (function () {
     input.addEventListener('input', U.debounce(run, 700));
     input.addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); input.blur(); if (input.value.trim().length >= 2) SmartSearch.remember({ t: 'query', name: input.value.trim() }); run(); setTimeout(function () { Nav.move('down'); }, 50); } });
     run();
-    return { el: el, noAutoInput: true };
+    // On the PC the field in the top bar does the typing
+    return { el: el, noAutoInput: true, query: function (q, done) {
+      if (done && q.trim().length >= 2) SmartSearch.remember({ t: 'query', name: q.trim() });
+      if (q.trim() === input.value.trim() && !done) return;
+      input.value = q; run();
+    } };
   }
 
   // ---------------- Läuft gerade (Vollbild)
@@ -667,7 +673,7 @@ var Views = (function () {
 
     function renderPanel() {
       btnLyrics.classList.toggle('on', lyricsOn);
-      var hadFocus = Nav.current() && panel.contains(Nav.current());
+      var hadFocus = Nav.current() && panel.contains(Nav.current()), scrolled = panelMode === 'queue' ? panel.scrollTop : 0;
       var showLyrics = lyricsOn && lyrics && lyrics.lines.length;
       panel.innerHTML = '';
       activeLine = -1;
@@ -685,13 +691,15 @@ var Views = (function () {
         panelMode = 'queue';
         panel.classList.remove('mode-lyrics');
         var q = Player.queue(), i = Player.index();
-        var upcoming = q.slice(i + 1, i + 7);
+        // The TV has room for six; with a mouse the list scrolls
+        var upcoming = q.slice(i + 1, i + (U.desktop ? 61 : 7));
         panelTitle.textContent = upcoming.length ? T('Als Nächstes') : '';
         if (upcoming.length) {
           var list = UI.trackList(upcoming, { showCover: true, header: false, onPlay: function (k) { Player.jump(i + 1 + k); } });
           list.classList.add('np-upnext');
           panel.appendChild(list);
         }
+        if (U.desktop) panel.scrollTop = scrolled;
       }
       if (hadFocus) Nav.focus(btnPlay);
     }
@@ -870,37 +878,14 @@ var Views = (function () {
   }
 
   // ---------------- Einstellungen
-  // Am PC sind die Einstellungen in Reiter geteilt (Wiedergabe, Konto …) statt einer langen Liste
-  function settingsTabs(el) {
-    var kids = [].slice.call(el.children), header = kids.shift(), version = kids.pop();
-    var groups = [], cur = null;
-    kids.forEach(function (k) {
-      if (k.classList.contains('settings-section')) { cur = { title: k.textContent, box: h('div.settings-group') }; groups.push(cur); k.parentNode.removeChild(k); return; }
-      if (cur) cur.box.appendChild(k);
-    });
-    if (!groups.length) return;
-    var saved = U.store.get('settingsTab', groups[0].title);
-    if (!groups.some(function (g) { return g.title === saved; })) saved = groups[0].title;
-    var tabs = h('div.chips.nav-container.settings-tabs'), chips = [];
-    groups.forEach(function (g) {
-      var c = UI.chip(g.title, function () { show(g.title); }, g.title === saved);
-      chips.push(c); tabs.appendChild(c);
-    });
-    function show(title) {
-      U.store.set('settingsTab', title);
-      groups.forEach(function (g, i) { g.box.style.display = g.title === title ? '' : 'none'; chips[i].classList.toggle('active', g.title === title); });
-    }
-    el.insertBefore(tabs, version);
-    groups.forEach(function (g) { el.insertBefore(g.box, version); });
-    show(saved);
-  }
-
   function settings() {
     var el = view('settings');
     var cfg = API.getConfig();
     el.appendChild(UI.header(T('Einstellungen')));
 
+    // On the PC switches and drop-down fields, on the TV chips that the remote reaches
     function option(label, desc, values, key, onChange) {
+      if (U.desktop) return Shell.setting(label, desc, Shell.choice(values, App.settings()[key], function (v) { App.setSetting(key, v); if (onChange) onChange(v); }));
       var chips = h('div.chips.nav-container');
       values.forEach(function (v) {
         var c = UI.chip(v[1], function () {
@@ -927,13 +912,16 @@ var Views = (function () {
     el.appendChild(option(T('Startansicht'), null, [['home', T('Start')], ['nowplaying', T('Läuft gerade')], ['albums', T('Alben')]], 'startView'));
 
     var langBtn = UI.button(I18N.choice() === 'auto' ? T('Automatisch ({lang})', { lang: I18N.languages[I18N.lang()] }) : I18N.languages[I18N.lang()], function () {
-      var items = [{ label: T(U.desktop ? 'Automatisch (Sprache von Windows)' : 'Automatisch (Sprache des Fernsehers)'), action: function () { I18N.set('auto'); } }];
+      var items = [{ label: T('Automatisch (Sprache des Fernsehers)'), action: function () { I18N.set('auto'); } }];
       Object.keys(I18N.languages).forEach(function (code) {
         items.push({ label: I18N.languages[code], action: function () { I18N.set(code); } });
       });
       UI.modal(T('Sprache'), items);
     }, 'outline');
-    el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Sprache') }), h('div.setting-desc', { text: 'Language · Idioma · Langue · Lingua · Taal · Język · Dil' })), h('div.nav-container', null, langBtn)));
+    var system = I18N.languages[String(navigator.language).slice(0, 2)] || I18N.languages.en;
+    var langBox = U.desktop ? Shell.choice([['auto', T('Automatisch ({lang})', { lang: system })]].concat(Object.keys(I18N.languages).map(function (c) { return [c, I18N.languages[c]]; })), I18N.choice(), I18N.set)
+      : h('div.nav-container', null, langBtn);
+    el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Sprache') }), h('div.setting-desc', { text: 'Language · Idioma · Langue · Lingua · Taal · Język · Dil' })), langBox));
 
     el.appendChild(h('div.settings-section', { text: T('Konto') }));
     var infoText = h('div.setting-desc', { text: cfg.url });
@@ -1023,15 +1011,7 @@ var Views = (function () {
       UI.button(T('Alle trennen'), function () { Link.forget(); App.reload(); }, 'outline', 'close')));
     if (U.desktop) {
       el.appendChild(Remote.setting());
-      var vis = h('div.chips.nav-container');
-      [[true, T('An')], [false, T('Aus')]].forEach(function (v) {
-        var c = UI.chip(v[1], function () {
-          Link.setVisible(v[0]);
-          U.$$('.chip', vis).forEach(function (x) { x.classList.remove('active'); });
-          c.classList.add('active');
-        }, Link.visible() === v[0]);
-        vis.appendChild(c);
-      });
+      var vis = Shell.choice([[true, T('An')], [false, T('Aus')]], Link.visible(), Link.setVisible);
       el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Im Netzwerk sichtbar') }),
         h('div.setting-desc', { text: T('Aus: iPhones finden diesen PC nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.') })), vis));
     }
@@ -1059,7 +1039,7 @@ var Views = (function () {
       el.appendChild(Desktop.updateSetting());
     }
     el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + APP_VERSION }));
-    if (U.desktop) settingsTabs(el);
+    if (U.desktop) Shell.settings(el);
     setTimeout(function () { App.viewReady(el); }, 0);
     return { el: el };
   }

@@ -234,7 +234,6 @@ I18N.add('nl', {
   // Windows-App
   '<b>Leertaste</b> Play/Pause · <b>Strg + ← / →</b> Song wechseln · <b>Strg + F</b> Suchen · <b>Esc</b> zurück<br>': '<b>Spatie</b> Afspelen/Pauze · <b>Ctrl + ← / →</b> Ander nummer · <b>Ctrl + F</b> Zoeken · <b>Esc</b> Terug<br>',
   '<b>Rechtsklick</b> Optionen · <b>Strg + Plus / Minus</b> größer, kleiner · <b>Strg + 0</b> Standardgröße': '<b>Rechtsklik</b> Opties · <b>Ctrl + Plus / Min</b> Groter, kleiner · <b>Ctrl + 0</b> Standaardgrootte',
-  'Automatisch (Sprache von Windows)': 'Automatisch (taal van Windows)',
   'Das Update wird geladen, danach startet Tonalo neu.': 'De update wordt gedownload, daarna start Tonalo opnieuw.',
   'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den PC auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.': 'In Tonalo op je iPhone zie je wat hier speelt en kies je muziek voor de pc. Gasten van de Jukebox kunnen nummers toevoegen en overslaan. Verbinden via ‘Devices’ in de iPhone-app; gasten doen mee via ‘Jukebox’.',
   'Aus: iPhones finden diesen PC nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.': 'Uit: iPhones vinden deze pc niet en kunnen hem niet bereiken – handig op vreemde wifi, zoals in een hotel of café.',
