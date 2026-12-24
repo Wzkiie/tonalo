@@ -1010,6 +1010,16 @@
         }
       }
     },
+    "iPhone, TV, Windows and Mac now share one number: the year, then the release." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, TV, Windows und Mac haben jetzt eine gemeinsame Nummer: erst das Jahr, dann die Ausgabe."
+          }
+        }
+      }
+    },
     "It gets to know you" : {
       "localizations" : {
         "de" : {
@@ -1400,6 +1410,16 @@
         }
       }
     },
+    "One version number everywhere" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überall dieselbe Versionsnummer"
+          }
+        }
+      }
+    },
     "One year in music on all devices" : {
       "localizations" : {
         "de" : {
@@ -1536,6 +1556,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der DJ nimmt mehr von dem, was du liebst und oft hörst, und weniger von dem, was du überspringst. Was er aus dem Überspringen lernt, bleibt auf deinem Gerät."
+          }
+        }
+      }
+    },
+    "The months in which Home shows your year are now the same on your iPhone and your paired computer. Needs Tonalo 26.4 there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Monate, in denen die Startseite dein Jahr zeigt, sind jetzt auf deinem iPhone und deinem gekoppelten Computer gleich. Braucht dort Tonalo 26.4."
           }
         }
       }
@@ -6207,6 +6237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dein Radio"
+          }
+        }
+      }
+    },
+    "Your year in the months you choose" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Jahr in deinen Monaten"
           }
         }
       }

@@ -1057,7 +1057,7 @@ var Views = (function () {
       el.appendChild(h('div.settings-section', { text: T('Info') }));
       el.appendChild(Desktop.updateSetting());
     }
-    el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + APP_VERSION }));
+    el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + shortVersion(APP_VERSION) }));
     if (U.desktop) Shell.settings(el);
     setTimeout(function () { App.viewReady(el); }, 0);
     return { el: el };

@@ -1,5 +1,7 @@
 /* Hilfsfunktionen. Zielplattform: webOS 5 (Chromium 68) -> kein ?. / ?? / Array.flat */
-var APP_VERSION = '1.13.0'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+var APP_VERSION = '26.4.0'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+// Shown like on the iPhone: 26.4 for 26.4.0, but 26.4.1 stays
+function shortVersion(v) { return String(v).replace(/^(\d+\.\d+)\.0$/, '$1'); }
 var U = (function () {
   'use strict';
 

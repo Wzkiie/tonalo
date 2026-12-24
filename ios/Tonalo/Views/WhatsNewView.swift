@@ -22,13 +22,17 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
-        AppRelease(version: "1.7.1", items: [
+        AppRelease(version: "26.4", items: [
             .init(icon: "checkmark.circle.fill", color: .blue, title: "Podcasts at a press",
                   text: "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once."),
             .init(icon: "sparkles", color: .purple, title: "A shorter trip through the years",
                   text: "Your year as a story now shows the ten release years you listened to most, and moves on by itself."),
             .init(icon: "textformat", color: .orange, title: "Long names glide along",
                   text: "A title on the Home tiles that needs more than two lines now scrolls."),
+            .init(icon: "calendar", color: .green, title: "Your year in the months you choose",
+                  text: "The months in which Home shows your year are now the same on your iPhone and your paired computer. Needs Tonalo 26.4 there."),
+            .init(icon: "number", color: .blue, title: "One version number everywhere",
+                  text: "iPhone, TV, Windows and Mac now share one number: the year, then the release."),
         ]),
         AppRelease(version: "1.7.0", items: [
             .init(icon: "sparkles", color: .purple, title: "A DJ that listens to you",

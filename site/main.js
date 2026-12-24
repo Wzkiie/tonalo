@@ -108,7 +108,7 @@
     b.addEventListener('click', function () {
       filter.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
       document.querySelectorAll('.log .entry').forEach(function (e) {
-        e.hidden = b.dataset.show !== 'all' && e.dataset.app !== b.dataset.show;
+        e.hidden = b.dataset.show !== 'all' && e.dataset.app !== 'all' && e.dataset.app !== b.dataset.show;
       });
     });
   });

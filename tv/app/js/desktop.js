@@ -441,11 +441,11 @@ var Desktop = (function () {
     switch (upd.state) {
       case 'checking': return T('Suche nach Updates …');
       case 'none': return T('Tonalo ist aktuell');
-      case 'available': return T('Tonalo {version} ist da', { version: upd.version });
+      case 'available': return T('Tonalo {version} ist da', { version: shortVersion(upd.version) });
       case 'downloading': return T('Update wird geladen … {n} %', { n: Math.round(upd.percent || 0) });
       case 'ready': return T('Das Update wird geladen, danach startet Tonalo neu.');
       case 'error': return T('Fehler: {msg}', { msg: upd.error || '?' });
-      default: return 'v' + APP_VERSION;
+      default: return 'v' + shortVersion(APP_VERSION);
     }
   }
 
@@ -457,7 +457,7 @@ var Desktop = (function () {
     UI.modal(null, [
       { icon: 'play', label: T('Jetzt installieren'), action: install },
       { icon: 'close', label: T('Später') }
-    ], { head: { title: T('Tonalo {version} ist da', { version: upd.version }), sub: T('Das Update wird geladen, danach startet Tonalo neu.') } });
+    ], { head: { title: T('Tonalo {version} ist da', { version: shortVersion(upd.version) }), sub: T('Das Update wird geladen, danach startet Tonalo neu.') } });
   }
 
   N.updates.onStatus(function (s) {
