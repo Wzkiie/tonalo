@@ -22,6 +22,14 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
+        AppRelease(version: "1.7.1", items: [
+            .init(icon: "checkmark.circle.fill", color: .blue, title: "Podcasts at a press",
+                  text: "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once."),
+            .init(icon: "sparkles", color: .purple, title: "A shorter trip through the years",
+                  text: "Your year as a story now shows the ten release years you listened to most, and moves on by itself."),
+            .init(icon: "textformat", color: .orange, title: "Long names glide along",
+                  text: "A title on the Home tiles that needs more than two lines now scrolls."),
+        ]),
         AppRelease(version: "1.7.0", items: [
             .init(icon: "sparkles", color: .purple, title: "A DJ that listens to you",
                   text: "Wishes like “80s”, a genre or “only” one artist now decide which songs are played, set after set. Sets are longer and repeat less, and you can start right with a mood."),
