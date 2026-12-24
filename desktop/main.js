@@ -1,5 +1,5 @@
 // Tonalo für Windows: ein Fenster mit der TV-Oberfläche (web/), dazu der Dienst fürs iPhone und Updates von GitHub
-const { app, BrowserWindow, ipcMain, shell, session, safeStorage, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, safeStorage, Menu, Tray, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), Module = require('module'), { pathToFileURL } = require('url');
 
 // tv/service/service.js verlangt webOS' "webos-service" – hier bekommt es den Ersatz
@@ -70,11 +70,53 @@ function createWindow() {
   // Seite neu geladen oder abgestürzt: das iPhone sieht sofort, dass hier nichts mehr läuft
   win.webContents.on('did-start-loading', cancelAll);
   win.webContents.on('render-process-gone', cancelAll);
-  win.on('close', saveState);
+  win.on('query-session-end', () => { quitting = true; }); // Windows shuts down: never stand in the way
+  win.on('close', (e) => {
+    saveState();
+    // Kept running: the window only hides, so the music plays on and the paired iPhones stay connected
+    if (quitting || !options().keep) return;
+    e.preventDefault();
+    if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide();
+  });
   win.on('closed', () => { win = null; });
 
   win.webContents.on('did-finish-load', () => { if (transport) transport.refresh(); });
   win.loadFile(path.join(__dirname, 'web', 'index.html'));
+}
+
+// ---------------- Keep running when the window is closed, start with Windows
+let quitting = false, tray = null;
+const optionsFile = () => path.join(app.getPath('userData'), 'options.json');
+function options() { try { return { keep: false, ...JSON.parse(fs.readFileSync(optionsFile(), 'utf8')) }; } catch (e) { return { keep: false }; } }
+function showWindow() { if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+// Windows needs a way back to the hidden window; on the Mac that is the Dock
+function paintTray() {
+  const want = !MAC && options().keep;
+  if (!want && tray) { tray.destroy(); tray = null; }
+  if (!want || tray) return;
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'web', 'icon.png')).resize({ width: 16, height: 16 }));
+  tray.setToolTip('Tonalo');
+  tray.on('click', showWindow);
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Tonalo', click: showWindow }, { type: 'separator' }, { role: 'quit' }]));
+}
+const LOGIN = process.platform === 'win32' && app.isPackaged; // the unsigned Mac app may not register itself
+ipcMain.handle('app-options', (e) => (fromUs(e) ? { keep: options().keep, login: LOGIN ? app.getLoginItemSettings().openAtLogin : null } : null));
+ipcMain.on('app-set', (e, key, on) => {
+  if (!fromUs(e)) return;
+  if (key === 'login' && LOGIN) app.setLoginItemSettings({ openAtLogin: !!on });
+  if (key !== 'keep') return;
+  try { fs.writeFileSync(optionsFile(), JSON.stringify({ keep: !!on })); } catch (err) { /* stays as it was */ }
+  paintTray();
+});
+
+// The Mac's menu bar without what belongs to a browser ("Reload" would stop the music and took Cmd+R)
+function macMenu() {
+  const send = (c) => () => { if (win) win.webContents.send('media-cmd', c); };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'editMenu' },
+    { label: 'Tonalo', submenu: [{ label: '⏯', click: send('toggle') }, { label: '⏭', click: send('next') }, { label: '⏮', click: send('prev') }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { role: 'windowMenu' }
+  ]));
 }
 
 // Nachrichten an den Hauptprozess nimmt nur die eigene Oberfläche an – nie eine fremde Seite oder ein Unterrahmen
@@ -247,19 +289,18 @@ ipcMain.on('upd-download', (e) => {
   if (fromUs(e) && updater && status.state === 'available') updater.downloadUpdate().catch((err) => setStatus({ state: 'error', error: shortError(err) }));
 });
 // Still installieren und Tonalo danach wieder starten
-ipcMain.on('upd-install', (e) => { if (fromUs(e) && updater && status.state === 'ready') setImmediate(() => updater.quitAndInstall(true, true)); });
+ipcMain.on('upd-install', (e) => { if (fromUs(e) && updater && status.state === 'ready') setImmediate(() => { quitting = true; updater.quitAndInstall(true, true); }); });
 
 // ---------------- Start
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    showWindow();
   });
   app.whenReady().then(() => {
-    if (!MAC) Menu.setApplicationMenu(null);
+    if (MAC) macMenu(); else Menu.setApplicationMenu(null);
+    paintTray();
     // Die App braucht keine Kamera, kein Mikrofon, keinen Standort …
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
     setupHeaders();
@@ -272,5 +313,7 @@ if (!app.requestSingleInstanceLock()) {
     require('./streamdeck.js').setupStreamDeck(() => win, fromUs, ipcMain);
     setupUpdater();
   });
+  app.on('before-quit', () => { quitting = true; });
+  app.on('activate', showWindow);
   app.on('window-all-closed', () => app.quit());
 }

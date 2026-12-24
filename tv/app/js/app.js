@@ -4,13 +4,14 @@ var App = (function () {
   var K = Nav.KEY;
   var APP_ID = 'tonalo';
 
-  var DEFAULTS = { maxBitRate: 0, format: 'mp3', scrobble: true, screensaver: U.desktop ? 0 : 3, startView: 'home', autoplay: true, leveling: 'off', crossfade: 0 };
+  var DEFAULTS = { maxBitRate: 0, format: 'mp3', scrobble: true, screensaver: U.desktop ? 0 : 3, startView: 'home', autoplay: true, leveling: 'off', crossfade: 0, oneClick: false };
   var settings = Object.assign({}, DEFAULTS);
   var account = null;   // aktives Konto {id, url, user, salt, token, abs?}
   var lastKind = 'music'; // was zuletzt lief: 'music' oder 'book' – danach richten sich Mini-Player und Tasten
   // Hörbuch-Modus: ein Hörbuch ist offen und es lief zuletzt (oder es läuft gar keine Musik)
   function bookMode() { return Book.active() && (lastKind === 'book' || (!Player.current() && !Player.station())); }
 
+  var ahead = [];       // on the PC: what "forward" leads to, after going back
   var stack = [];       // [{name, params, view, scroll, focus}]
   var content, main, login, users;
 
@@ -130,7 +131,7 @@ var App = (function () {
       API.setConfig(null);
       ABS.setConfig(null);
       showBooksNav();
-      stack = []; content.innerHTML = '';
+      stack = []; ahead = []; content.innerHTML = '';
     }
     saveAccounts(accounts().filter(function (a) { return a.id !== acc.id; }));
     if (U.desktop) Desktop.keepHeaders(accounts());
@@ -342,7 +343,8 @@ var App = (function () {
     var top = stack[stack.length - 1];
     if (top && top.name === name && JSON.stringify(top.params || {}) === JSON.stringify(params || {})) { focusView(top); return; }
     if (top) { top.scroll = top.view.el.scrollTop; top.focus = Nav.current(); }
-    if (opts && opts.root) stack = [];
+    if (opts && opts.root && !U.desktop) stack = []; // on the PC "back" also leads out of a section again
+    if (!(opts && opts.keepAhead)) ahead = [];
     var view = Views[name](params || {});
     var entry = { name: name, params: params, view: view };
     stack.push(entry);
@@ -374,6 +376,7 @@ var App = (function () {
   function updateBack() {
     var b = U.$('#btn-back');
     if (b) b.classList.toggle('dim', stack.length <= 1);
+    if (U.desktop) Shell.ahead(ahead.length > 0);
   }
 
   function focusView(entry) {
@@ -411,21 +414,42 @@ var App = (function () {
     var cur = Nav.current();
     if (cur && cur.closest('#sidebar') && stack.length <= 1) { confirmExit(); return true; }
     if (stack.length > 1) {
-      stack.pop();
+      var left = stack.pop();
+      if (U.desktop) { left.scroll = left.view.el.scrollTop; ahead.push(left); }
       mount(stack[stack.length - 1], false);
       return true;
     }
+    if (U.desktop) return true;
     // In der Wurzelansicht: erst zur Seitenleiste
     var active = U.$('.nav-item.active') || U.$('.nav-item');
     Nav.focus(active);
     return true;
   }
 
+  // A deleted playlist: neither "back" nor "forward" leads there any more
+  function forget(id) {
+    function other(e) { return e.name !== 'playlist' || !e.params || e.params.id !== id; }
+    var here = stack[stack.length - 1], gone = here && !other(here);
+    ahead = ahead.filter(other);
+    stack = stack.filter(other);
+    if (gone && !stack.length) go('home', null, { root: true });
+    else if (gone) mount(stack[stack.length - 1], false);
+    else updateBack();
+  }
+
+  function forward() {
+    if (UI.modalOpen() || !ahead.length) return;
+    var top = stack[stack.length - 1];
+    if (top) { top.scroll = top.view.el.scrollTop; top.focus = Nav.current(); }
+    stack.push(ahead.pop());
+    mount(stack[stack.length - 1], false);
+  }
+
   function reload() {
     var top = stack.pop();
     if (!top) return;
     var keep = { scroll: top.view.el.scrollTop, focus: Math.max(0, U.$$('.focusable', top.view.el).indexOf(Nav.current())) };
-    go(top.name, top.params);
+    go(top.name, top.params, { keepAhead: true });
     var now = stack[stack.length - 1];
     if (now && now.name === top.name) now.keep = keep;
   }
@@ -594,6 +618,7 @@ var App = (function () {
   // ---------------- Tasten
   var seekHoldTimer = null, seekHeld = false;
   function keyHandler(e, code) {
+    if (U.desktop && Handling.key(e, code)) return true;
     touch();
     if (ssActive) { ssHide(); return true; }
     if (main.classList.contains('hidden') && !UI.modalOpen()) {
@@ -663,7 +688,7 @@ var App = (function () {
     updateMini('init');
     updateUserBadge();
     offerRemoteQueue();
-    stack = [];
+    stack = []; ahead = [];
     if (U.desktop) Shell.start();
     go(settings.startView === 'nowplaying' && !Player.current() ? 'home' : settings.startView, null, { root: true });
   }
@@ -785,7 +810,7 @@ var App = (function () {
   }
 
   return {
-    init: init, go: go, back: back, reload: reload, viewReady: viewReady, updateScope: updateScope,
+    init: init, go: go, back: back, forward: forward, forget: forget, reload: reload, viewReady: viewReady, updateScope: updateScope,
     error: error, logout: logout, exit: exit, showUsers: showUsers,
     saveAbs: saveAbs, bookMode: bookMode, absLogin: function () { showLogin(null, { abs: true }); }, editServer: editServer, disconnectAbs: disconnectAbs,
     // Etwas kam vom iPhone: Bildschirmschoner weg, wie bei einem Tastendruck

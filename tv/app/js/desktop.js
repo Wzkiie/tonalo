@@ -20,12 +20,11 @@ var Desktop = (function () {
   document.addEventListener('keydown', function () { root.classList.remove('mouse'); }, true);
 
   function mainOpen() { return !U.$('#main').classList.contains('hidden') && !UI.modalOpen(); }
-  function typing() { var a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
+  function typing() { return Handling.typing(); }
 
   Nav.onKey(function (e, code) {
     if (code === 32 && !typing() && mainOpen()) { if (App.bookMode()) Book.toggle(); else Player.toggle(); return true; }
     if (!(e.ctrlKey || e.metaKey) || !mainOpen()) return false;
-    if (code === 70) { Shell.focusSearch(); return true; }
     // Bei einem Hörbuch springen die Pfeile: Kapitel statt Song
     if (code === Nav.KEY.RIGHT && !typing()) { if (App.bookMode()) Book.nextChapter(); else Player.next(); return true; }
     if (code === Nav.KEY.LEFT && !typing()) { if (App.bookMode()) Book.prevChapter(); else Player.prev(); return true; }
@@ -41,19 +40,8 @@ var Desktop = (function () {
     el.dispatchEvent(new CustomEvent('options', { bubbles: true }));
   });
 
-  // Zurück-Taste der Maus
-  document.addEventListener('mouseup', function (e) { if (e.button === 3) { e.preventDefault(); App.back(); } });
-
-  // Klick in den Fortschrittsbalken springt dorthin
-  document.addEventListener('click', function (e) {
-    var bar = e.target.closest && e.target.closest('.mp-progress, .np-progress');
-    var book = App.bookMode();
-    if (!bar || (book ? !Book.duration() : (Player.station() || !Player.duration()))) return;
-    e.preventDefault(); e.stopPropagation();
-    var r = (U.$('.np-bar', bar) || bar).getBoundingClientRect();
-    var f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    if (book) Book.seek(f * Book.duration()); else Player.seek(f * Player.duration());
-  }, true);
+  // Zurück- und Vorwärts-Taste der Maus
+  document.addEventListener('mouseup', function (e) { if (e.button === 3) { e.preventDefault(); App.back(); } else if (e.button === 4) { e.preventDefault(); App.forward(); } });
 
   // ---------------- Lautstärke: im Mini-Player und in der Vollbildansicht (dort ist der Mini-Player weg)
   var volumeSyncs = [], lastVolume = Player.volume() || 1;
@@ -228,6 +216,24 @@ var Desktop = (function () {
       pluginAsk(st, true);
     });
   }
+  // Closing the window and starting with the computer: known and done by the main process
+  function windowSetting() {
+    var frag = document.createDocumentFragment();
+    frag.appendChild(h('div.settings-section', { text: T('App') }));
+    var keep = h('div.setting'), login = h('div.setting');
+    frag.appendChild(keep); frag.appendChild(login);
+    N.app.options().then(function (o) {
+      var on = [[true, T('An')], [false, T('Aus')]];
+      function row(el, label, desc, value, key) {
+        el.appendChild(h('div', null, h('div.setting-label', { text: label }), h('div.setting-desc', { text: desc })));
+        el.appendChild(Shell.choice(on, value, function (v) { N.app.set(key, v); }));
+      }
+      row(keep, T('Beim Schließen weiterlaufen'), T(Handling.mac ? 'Die Musik spielt weiter, und dein iPhone erreicht Tonalo noch. Über das Symbol im Dock öffnest du das Fenster wieder.' : 'Die Musik spielt weiter, und dein iPhone erreicht Tonalo noch. Über das Symbol neben der Uhr öffnest du das Fenster wieder.'), o.keep, 'keep');
+      if (o.login === null) login.remove(); else row(login, T('Mit Windows starten'), T('Tonalo öffnet sich, wenn du dich anmeldest.'), o.login, 'login');
+    });
+    return frag;
+  }
+
   function streamDeckSetting() {
     var actions = h('div.settings-actions.nav-container'), label = h('div.setting-label');
     function fill() {
@@ -765,6 +771,8 @@ var Desktop = (function () {
     var djBtn = h('button#mp-dj.mp-btn.focusable.nav-fallback.hidden', { title: 'DJ', onclick: djBarClick }, UI.icon('dj'));
     djBtn.addEventListener('options', function () { if (DJ.ready()) Menus.dj(); });
     U.$('.mp-right').insertBefore(djBtn, U.$('#mp-lyrics'));
+    U.$('.mp-right').insertBefore(h('button#mp-devices.mp-btn.focusable.nav-fallback', { title: T('Geräte'), onclick: function () { Remote.sheet(); } }, UI.icon('laptop')), U.$('#mp-open'));
+    Handling.columns();
     ['mode', 'track', 'state'].forEach(function (evt) { Player.on(evt, djBarState); });
     djBarState();
     ['track', 'state'].forEach(function (evt) { Player.on(evt, function () { media(); mediaState(); transportState(); }); Book.on(evt, function () { media(); mediaState(); transportState(); }); });
@@ -773,10 +781,12 @@ var Desktop = (function () {
   });
 
   // ---------------- Unten: welche iPhones gerade verbunden sind
-  var linkbar = null;
+  var linkbar = null, links = [];
   function linked(list) {
     if (!linkbar) return;
     var own = [], guests = [];
+    links = list || [];
+    document.dispatchEvent(new CustomEvent('links'));
     (list || []).forEach(function (p) { (p.guest ? guests : own).push(p.device); });
     var parts = [];
     if (own.length) parts.push(T('Verbunden mit {name}', { name: own.join(', ') }));
@@ -790,5 +800,5 @@ var Desktop = (function () {
     // Auch die Adressen von Audiobookshelf: ihre Header bleiben, solange das Konto da ist
     keepHeaders: function (list) { var urls = []; list.forEach(function (a) { urls.push(a.url); if (a.alt) urls.push(a.alt); if (a.abs && a.abs.url) urls.push(a.abs.url); }); N.headers.keepOnly(urls); },
     headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, checkRoute: checkRoute,
-    updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked };
+    updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
 })();

@@ -10,7 +10,6 @@ var YearLog = (function () {
   var songs = null, listens = null, saveTimer = 0;
   var cleared = 0;    // the history was cleared at this time (seconds), here or on another own device
   var rev = 0;        // goes up with every song heard here, so the iPhone knows there is something new
-  var layer = null, cards = [], at = 0, review = null;
 
   function load() {
     if (listens) return;
@@ -44,7 +43,8 @@ var YearLog = (function () {
   function reset(drop) {
     if (saveTimer && !drop) flush();
     clearTimeout(saveTimer); saveTimer = 0;
-    songs = null; listens = null; review = null;
+    songs = null; listens = null;
+    if (typeof YearStory !== 'undefined') YearStory.close();
   }
   // Every change ends here: saved a little later, and the number in the settings is right while they are open
   function later() {
@@ -129,7 +129,7 @@ var YearLog = (function () {
     q = q || {};
     if (q.op === 'days') {
       var cfg = API.getConfig() || {}, last = listens[listens.length - 1], now = Player.current();
-      return { days: days(number(q.from)), cleared: cleared, full: U.desktop, server: cfg.url || '', probe: last ? last[0] : now ? now.id : '' };
+      return { days: days(number(q.from)), cleared: cleared, full: U.desktop, season: U.desktop ? seasonRow() : undefined, server: cfg.url || '', probe: last ? last[0] : now ? now.id : '' };
     }
     if (q.op === 'get') {
       var want = {}, seen = {}, out = { listens: [], songs: {} };
@@ -144,7 +144,10 @@ var YearLog = (function () {
     }
     if (q.op === 'put') {
       clearTo(number(q.cleared));
-      return { added: U.desktop ? merge(q.listens, q.songs) : 0 };
+      if (U.desktop && q.season) takeSeason(q.season);
+      var added = U.desktop ? merge(q.listens, q.songs) : 0;
+      if (added || q.cleared) seasonChanged(); // there may be enough for the banner now, or nothing left
+      return { added: added };
     }
     return {};
   }
@@ -167,14 +170,24 @@ var YearLog = (function () {
 
   // Most played first, the same count by name: the same rules as YearReview in ListenLog.swift
   function top(map, n, name) {
-    return Object.keys(map).map(function (k) { return { key: k, n: map[k].n, last: map[k].last, name: name(k, songs[map[k].last]) }; })
+    return Object.keys(map).map(function (k) { return { key: k, n: map[k].n, last: map[k].last, fav: favorite(map[k]), minutes: Math.floor(map[k].secs / 60), name: name(k, songs[map[k].last]) }; })
       .sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); }).slice(0, n);
   }
-  function bump(map, key, id) { if (!key) return; if (!map[key]) map[key] = { n: 0 }; map[key].n++; map[key].last = id; }
+  function bump(map, key, id) {
+    if (!key) return;
+    var e = map[key] || (map[key] = { n: 0, secs: 0, songs: Object.create(null) });
+    e.n++; e.last = id; e.secs += songs[id][5]; e.songs[id] = (e.songs[id] || 0) + 1;
+  }
+  // The song played most often in a group; with the same count the smaller id, as on the iPhone
+  function favorite(e) {
+    return Object.keys(e.songs).sort(function (a, b) { return e.songs[b] - e.songs[a] || (a < b ? -1 : 1); })[0];
+  }
+  function size(map) { return Object.keys(map).length; }
 
   function compute(year) {
     var list = counted(year), byName = Object.create(null);
     var bySong = Object.create(null), byArtist = Object.create(null), byAlbum = Object.create(null), byGenre = Object.create(null);
+    var byYear = Object.create(null), released = [], decades = {};
     var months = [], played = [], days = {}, secs = 0;
     for (var m = 0; m < 12; m++) { months.push(0); played.push(0); }
     // Older entries have no artist id yet: they go by the name
@@ -186,6 +199,12 @@ var YearLog = (function () {
       bump(byArtist, s[8] || byName[s[1]] || s[1], l[0]);
       bump(byAlbum, s[6] || s[2], l[0]);
       bump(byGenre, s[3], l[0]);
+      // A year of 0 or one in the future is a missing tag, not a year
+      if (s[4] > 1900 && s[4] <= year) {
+        bump(byYear, s[4], l[0]); released.push(s[4]);
+        var dec = Math.floor(s[4] / 10) * 10;
+        decades[dec] = (decades[dec] || 0) + 1;
+      }
       var d = new Date(l[1]);
       months[d.getMonth()] += s[5]; played[d.getMonth()]++;
       var dk = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
@@ -198,152 +217,84 @@ var YearLog = (function () {
     months = months.map(function (s) { return Math.floor(s / 60); });
     months.forEach(function (c, i) { if (c > months[bestMonth]) bestMonth = i; });
     function cover(id) { return songs[id][7] || songs[id][6]; }
+    function song(id) { return { id: id, title: songs[id][0], artist: songs[id][1], cover: cover(id), secs: songs[id][5] }; }
+    released.sort(function (a, b) { return a - b; });
+    var topDecade = 0;
+    Object.keys(decades).forEach(function (d) { if (!topDecade || decades[d] >= decades[topDecade]) topDecade = +d; });
+    var artists = top(byArtist, 5, function (k, s) { return s[1]; });
+    // Few repeats over many artists: exploring. One artist with a large share: devoted. Few songs over and over: on repeat
+    var listener = list.length < 20 ? 'allRounder' : artists.length && artists[0].n / list.length >= .25 ? 'devoted'
+      : list.length / size(bySong) >= 4 ? 'repeater' : size(byArtist) / list.length >= .3 ? 'explorer' : 'allRounder';
     return {
+      songCount: size(bySong), artistCount: size(byArtist), albumCount: size(byAlbum), genreCount: size(byGenre),
+      medianYear: released.length ? released[Math.floor(released.length / 2)] : 0, decade: topDecade, listener: listener,
+      // Only the ten years with the most listens (of two alike the newer one), shown from old to new
+      eras: Object.keys(byYear).map(Number).sort(function (a, b) { return byYear[b].n - byYear[a].n || b - a; }).slice(0, 10).sort(function (a, b) { return a - b; }).map(function (y) {
+        var id = favorite(byYear[y]);
+        return { year: y, song: song(id), n: byYear[y].songs[id] };
+      }),
       year: year, count: list.length, minutes: Math.floor(secs / 60), days: dayKeys.length,
-      songs: top(bySong, 30, function (k, s) { return s[0]; }).map(function (e) { return { id: e.key, n: e.n, s: songs[e.key] }; }),
-      artists: top(byArtist, 5, function (k, s) { return s[1]; }).map(function (e) { return { name: e.name, n: e.n, cover: cover(e.last) }; }),
-      albums: top(byAlbum, 5, function (k, s) { return s[2]; }).map(function (e) { return { name: e.name, artist: songs[e.last][1], n: e.n, cover: cover(e.last) }; }),
-      genres: top(byGenre, 3, function (k) { return k; }).map(function (e) { return { name: e.key, n: e.n }; }),
-      month: months[bestMonth] ? { index: bestMonth, n: played[bestMonth] } : null,
+      songs: top(bySong, 50, function (k, s) { return s[0]; }).map(function (e) { return { id: e.key, n: e.n, s: songs[e.key], song: song(e.key) }; }),
+      artists: artists.map(function (e) { return { name: e.name, n: e.n, minutes: e.minutes, picture: songs[e.last][8], cover: cover(e.last), song: song(e.fav) }; }),
+      albums: top(byAlbum, 5, function (k, s) { return s[2]; }).map(function (e) { return { name: e.name, artist: songs[e.last][1], n: e.n, cover: cover(e.last), song: song(e.fav) }; }),
+      genres: top(byGenre, 5, function (k) { return k; }).map(function (e) { return { name: e.key, n: e.n, song: song(e.fav) }; }),
+      months: months,
+      month: months[bestMonth] ? { index: bestMonth, n: played[bestMonth], minutes: months[bestMonth] } : null,
       day: bestDay ? { date: new Date(Math.floor(bestDay.k / 400), Math.floor((bestDay.k % 400) / 32), bestDay.k % 32), n: bestDay.n } : null
     };
   }
 
-  // Im Dezember und Januar auf der Startseite; sonst nur über die Einstellungen
-  function seasonYear() {
-    var d = new Date();
-    var y = d.getMonth() === 11 ? d.getFullYear() : d.getMonth() === 0 ? d.getFullYear() - 1 : 0;
-    return y && count(y) >= 10 ? y : 0;
+  // When Home shows the year: December and January unless set otherwise, the same setting as on the iPhone (StorySeason in
+  // YearStory.swift). Kept as [changed at (seconds), on, from, to]; when the two are compared the newer one counts
+  function season() {
+    var v = U.ustore.get('yl.season', null);
+    return validSeason(v) ? { at: v[0], on: v[1], from: v[2], to: v[3] } : { at: 0, on: true, from: 12, to: 1 };
   }
+  function validSeason(v) {
+    function month(m) { return typeof m === 'number' && m >= 1 && m <= 12 && m === Math.floor(m); }
+    return Array.isArray(v) && typeof v[0] === 'number' && v[0] >= 0 && typeof v[1] === 'boolean' && month(v[2]) && month(v[3]);
+  }
+  function seasonChanged() { if (U.desktop) document.dispatchEvent(new CustomEvent('season')); }
+  function seasonRow() { var s = season(); return [s.at, s.on, s.from, s.to]; }
+  function setSeason(change) {
+    var s = season(), now = Math.floor(Date.now() / 1000);
+    Object.keys(change).forEach(function (k) { s[k] = change[k]; });
+    // Switched on by hand: a banner hidden before comes back, too
+    if (change.on) U.ustore.set('yl.hidden', 0);
+    U.ustore.set('yl.season', [Math.max(now, s.at + 1), s.on, s.from, s.to]);
+    rev++; // so the iPhone compares
+    if (typeof Link !== 'undefined') Link.push();
+    seasonChanged();
+  }
+  function takeSeason(v) {
+    if (!validSeason(v) || v[0] <= season().at || v[0] > Date.now() / 1000 + 86400) return;
+    U.ustore.set('yl.season', v.slice(0, 4));
+    seasonChanged();
+  }
+  // From January to June that is the year before: it is complete
+  function seasonYear() {
+    var d = new Date(), m = d.getMonth() + 1, s = season();
+    if (!s.on || !(s.from <= s.to ? m >= s.from && m <= s.to : m >= s.from || m <= s.to)) return 0;
+    var y = m <= 6 ? d.getFullYear() - 1 : d.getFullYear();
+    return U.ustore.get('yl.hidden', 0) !== y && count(y) >= 10 ? y : 0;
+  }
+  // Hidden for this one year, on this computer
+  function hide(year) { U.ustore.set('yl.hidden', year); seasonChanged(); }
   function anyYear() {
     var y = new Date().getFullYear();
     return count(y) >= 10 ? y : count(y - 1) >= 10 ? y - 1 : 0;
   }
 
-  // ---------------- Story
-  var PALETTES = [['#FF4F6D', '#FFB25B', '#7A5CFF'], ['#5B3DF5', '#7FD0FF', '#D6C8FF'], ['#2A7FFF', '#3FD6C9', '#FF6B9A'], ['#FF7A3D', '#E04E8A', '#FFD98A']];
-
-  function buildCards(r) {
-    var c = [];
-    c.push({ kind: 'intro' });
-    c.push({ kind: 'minutes' });
-    if (r.songs[0]) c.push({ kind: 'song' });
-    if (r.artists.length) c.push({ kind: 'artists' });
-    if (r.albums.length) c.push({ kind: 'albums' });
-    if (r.songs.length > 1) c.push({ kind: 'songs' });
-    if (r.genres.length) c.push({ kind: 'genre' });
-    if (r.month) c.push({ kind: 'month' });
-    c.push({ kind: 'end' });
-    return c;
-  }
-
-  function big(text) { return U.h('div.yl-big', { text: text }); }
-  function small(text) { return U.h('div.yl-small', { text: text }); }
-  function list(items, label) {
-    return U.h('ol.yl-list', null, items.map(function (e) {
-      return U.h('li', null, e.cover ? U.h('img.yl-cover', { src: API.cover(e.cover, 120), alt: '' }) : null,
-        U.h('div.yl-li', null, U.h('div.yl-name', { text: e.name }), e.sub ? U.h('div.yl-sub', { text: e.sub }) : null),
-        U.h('div.yl-n', { text: T('{n}×', { n: e.n }) }));
-    }));
-  }
-  function monthName(i) { return new Date(2000, i, 1).toLocaleDateString(I18N.locale(), { month: 'long' }); }
-
-  function face(card) {
-    var r = review, k = card.kind, el = U.h('div.yl-card');
-    if (k === 'intro') {
-      el.appendChild(small(T('Dein Musikjahr')));
-      el.appendChild(big(String(r.year)));
-      el.appendChild(small(T('Das hast du gehört – hier und auf deinen gekoppelten Geräten.')));
-    } else if (k === 'minutes') {
-      el.appendChild(small(T('Du hast Musik gehört für')));
-      el.appendChild(big(T('{n} Minuten', { n: r.minutes.toLocaleString(I18N.locale()) })));
-      el.appendChild(small(T('{songs} Songs an {days} Tagen', { songs: r.count.toLocaleString(I18N.locale()), days: r.days })));
-    } else if (k === 'song') {
-      var s = r.songs[0];
-      el.appendChild(small(T('Dein Song des Jahres')));
-      if (s.s[7] || s.s[6]) el.appendChild(U.h('img.yl-hero', { src: API.cover(s.s[7] || s.s[6], 400), alt: '' }));
-      el.appendChild(big(s.s[0]));
-      el.appendChild(small(s.s[1] + ' · ' + T('{n}× gehört', { n: s.n })));
-    } else if (k === 'artists') {
-      el.appendChild(small(T('Deine Künstler')));
-      el.appendChild(list(r.artists));
-    } else if (k === 'albums') {
-      el.appendChild(small(T('Deine Alben')));
-      el.appendChild(list(r.albums.map(function (a) { return { name: a.name, sub: a.artist, n: a.n, cover: a.cover }; })));
-    } else if (k === 'songs') {
-      el.appendChild(small(T('Deine Top-Songs')));
-      el.appendChild(list(r.songs.slice(0, 5).map(function (x) { return { name: x.s[0], sub: x.s[1], n: x.n, cover: x.s[7] || x.s[6] }; })));
-    } else if (k === 'genre') {
-      el.appendChild(small(T('Dein Genre')));
-      el.appendChild(big(r.genres[0].name));
-      el.appendChild(small(T('{p} % deiner Songs', { p: Math.round(r.genres[0].n * 100 / r.count) })));
-    } else if (k === 'month') {
-      el.appendChild(small(T('Dein stärkster Monat')));
-      el.appendChild(big(monthName(r.month.index)));
-      el.appendChild(small(T('{n} Songs', { n: r.month.n }) + (r.day ? ' · ' + T('Am meisten am {date}: {n} Songs', { date: r.day.date.toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long' }), n: r.day.n }) : '')));
-    } else if (k === 'end') {
-      el.appendChild(big(T('Bis nächstes Jahr')));
-      var row = U.h('div.yl-actions');
-      row.appendChild(U.h('button.yl-btn.primary', { text: T('Top-Songs als Playlist speichern'), onclick: savePlaylist }));
-      row.appendChild(U.h('button.yl-btn', { text: T('Schließen'), onclick: close }));
-      el.appendChild(row);
-    }
-    return el;
-  }
-
-  function savePlaylist() {
-    var ids = review.songs.map(function (x) { return x.id; });
-    API.createPlaylist(T('Mein Musikjahr {year}', { year: review.year }), ids).then(function () {
-      U.toast(T('Playlist gespeichert'));
-    }).catch(function () { U.toast(T('Das hat nicht geklappt.')); });
-  }
-
-  function show() {
-    if (!layer) return;
-    var card = cards[at], p = PALETTES[at % PALETTES.length];
-    layer.style.setProperty('--g1', p[0]); layer.style.setProperty('--g2', p[1]); layer.style.setProperty('--g3', p[2]);
-    var stage = U.$('.yl-stage', layer);
-    stage.innerHTML = '';
-    stage.appendChild(face(card));
-    U.$$('.yl-dot', layer).forEach(function (d, i) { d.classList.toggle('on', i <= at); });
-  }
-  function go(d) {
-    var n = at + d;
-    if (n < 0 || n >= cards.length) { if (n >= cards.length) close(); return; }
-    at = n; show();
-  }
-  function key(e) {
-    if (UI.modalOpen()) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); go(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
-  }
-  function close() {
-    if (!layer) return;
-    layer.remove(); layer = null;
-    document.removeEventListener('keydown', key, true);
-  }
-
+  // The story itself is in yearstory.js, for the PC and Mac only
   function open(year) {
-    if (layer) return;
     year = year || anyYear();
     if (!year) { U.toast(T('Noch zu wenig gehört – Tonalo zählt ab jetzt mit.')); return; }
-    review = compute(year);
-    cards = buildCards(review); at = 0;
-    layer = U.h('div#yl-layer', null,
-      U.h('div.yl-dots', null, cards.map(function () { return U.h('div.yl-dot'); })),
-      U.h('button.yl-close', { title: T('Schließen'), onclick: close }, UI.icon('close')),
-      U.h('div.yl-stage'),
-      U.h('div.yl-zone.left', { onclick: function () { go(-1); } }),
-      U.h('div.yl-zone.right', { onclick: function () { go(1); } }));
-    document.body.appendChild(layer);
-    document.addEventListener('keydown', key, true);
-    show();
+    YearStory.open(compute(year));
   }
 
   if (typeof Player !== 'undefined') Player.on('listen', function (s) { record(s); if (typeof Link !== 'undefined') Link.push(); });
   window.addEventListener('beforeunload', function () { if (saveTimer) flush(); });
 
-  return { reset: reset, record: record, open: open, season: seasonYear, available: anyYear, count: count, label: label, compute: compute, sync: sync,
+  return { reset: reset, record: record, open: open, season: seasonYear, months: season, setMonths: setSeason, hide: hide, available: anyYear, count: count, label: label, compute: compute, sync: sync,
     rev: function () { return rev; } };
 })();

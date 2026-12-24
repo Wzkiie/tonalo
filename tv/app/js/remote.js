@@ -79,18 +79,24 @@ var Remote = (function () {
 
   // ---------------- Geräte: finden, koppeln, auswählen
   function sheet() {
-    var m = UI.modal(T('Andere Geräte steuern'), []);
+    var m = UI.modal(T('Geräte'), [], { pop: true });
+    m.box.classList.add('devices');
     var list = U.$('.modal-list', m.box);
     var devices = null, sig = '', sub = null, first = true;
 
     function render() {
       list.innerHTML = '';
+      // Where the music plays: this computer, or the device it controls
+      list.appendChild(h('button.modal-item.focusable' + (current ? '' : '.on'), { onclick: function () { if (current) stop(); close(); } },
+        Icon.el('laptop'), h('span', null, T('Dieser Computer'), h('span.muted', { text: current ? '' : ' · ' + T('Spielt hier') }))));
+      list.appendChild(h('div.dev-label', { text: T('Andere Geräte steuern') }));
       var shown = (devices || []).filter(function (d) { return d.kind !== 'phone'; });
       if (!devices) list.appendChild(h('div.hdr-body', null, h('p.hdr-hint.muted', { text: T('Suche im Netzwerk …') })));
       else if (!shown.length) list.appendChild(h('div.hdr-body', null, h('p.hdr-hint.muted', { text: T('Keine Geräte gefunden. Ist Tonalo dort geöffnet, und sind beide im selben Netzwerk?') })));
       shown.forEach(function (d) {
         var status = d.paired ? (d.here ? T('Gekoppelt') : T('Nicht gefunden')) : T('Nicht gekoppelt');
-        var row = h('button.modal-item.focusable', { onclick: function () { choose(d); } },
+        if (current && current.id === d.id) status = T('Du steuerst dieses Gerät');
+        var row = h('button.modal-item.focusable' + (current && current.id === d.id ? '.on' : ''), { onclick: function () { choose(d); } },
           Icon.el(iconOf(d.kind)), h('span', null, d.name, h('span.muted', { text: ' · ' + status })));
         list.appendChild(row);
       });
@@ -101,7 +107,17 @@ var Remote = (function () {
           U.toast(T('Kopplung mit {name} entfernt', { name: d.name }));
         } }, Icon.el('trash'), h('span', { text: T('Kopplung mit {name} entfernen', { name: d.name }) })));
       });
+      // The other way round: the phones that control this computer, and the guests of the Jukebox
+      list.appendChild(h('div.dev-label', { text: T('Verbunden mit diesem Computer') }));
+      var phones = Desktop.links();
+      phones.forEach(function (p) {
+        list.appendChild(h('div.dev-row', null, Icon.el('phone'), h('span', null, p.device, h('span.muted', { text: ' · ' + (p.guest ? T('Gast der Jukebox') : T('Verbunden')) }))));
+      });
+      list.appendChild(h('p.dev-hint', { text: !Link.visible() ? T('Dieser Computer ist im Netzwerk gerade nicht sichtbar. Das änderst du in den Einstellungen.')
+        : T('Öffne Tonalo auf dem iPhone im selben Netzwerk und wähle dort diesen Computer. Gäste treten so auch der Jukebox bei.') }));
+      list.appendChild(h('button.modal-item.focusable', { onclick: function () { close(); App.go('settings', null, { root: true }); } }, Icon.el('settings'), h('span', { text: T('Einstellungen') })));
       if (first && shown.length) { first = false; Nav.focusFirst(m.box); }
+      if (m.replace) m.replace();
     }
 
     function choose(d) {
@@ -120,6 +136,8 @@ var Remote = (function () {
       if (document.body.contains(list)) render();
     });
     render();
+    function linksChanged() { if (document.body.contains(list)) render(); else document.removeEventListener('links', linksChanged); }
+    document.addEventListener('links', linksChanged);
     // Beim Schließen (Esc, Zurück) hört die Suche auf
     var observer = new MutationObserver(function () { if (!document.body.contains(list)) { observer.disconnect(); if (sub) { try { sub.cancel(); } catch (e) { /* egal */ } sub = null; } } });
     observer.observe(document.body, { childList: true, subtree: true });
@@ -155,7 +173,7 @@ var Remote = (function () {
           busy = false;
           if (r2.result === 'ok') { m.close(); U.toast(T('{device} ist jetzt verbunden', { device: d.name }), 3500); control(d); return; }
           msg.textContent = problem(r2.result);
-          if (r2.result === 'wrong code') { input.value = ''; Nav.focus(input, { noInputFocus: true }); }
+          if (r2.result === 'wrong code') { input.value = ''; Nav.focus(input); }
           else setTimeout(function () { m.close(); }, 2200);
         });
       }
@@ -174,7 +192,7 @@ var Remote = (function () {
       list.appendChild(body);
       list.appendChild(ok);
       list.appendChild(cancel);
-      Nav.focus(input, { noInputFocus: true });
+      Nav.focus(input);
     });
   }
 

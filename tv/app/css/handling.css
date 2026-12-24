@@ -1,0 +1,96 @@
+/* Mouse and keyboard on Windows and Mac (handling.js) */
+html.desktop #main { --sidebar: var(--sidebar-own, 440px); --panel: var(--panel-own, 470px); }
+
+/* Menus at the pointer */
+html.desktop #modal-layer.pop { background: transparent; display: block; z-index: 80; }
+html.desktop #modal-layer.pop.hidden { display: none; }
+html.desktop #modal-layer.pop .modal { position: fixed; width: auto; min-width: 380px; max-width: 560px; max-height: calc(100vh - 80px); padding: 8px; border-radius: 10px; background: #282828; box-shadow: 0 24px 60px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .06); animation: pop-in .1s ease-out; }
+html.desktop #modal-layer.pop .modal-head { padding: 12px 16px 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); margin-bottom: 6px; }
+html.desktop #modal-layer.pop .modal-head .cover { display: none; }
+html.desktop #modal-layer.pop .mh-title { font-size: 23px; }
+html.desktop #modal-layer.pop .mh-sub { font-size: 19px; }
+html.desktop #modal-layer.pop .modal-item { height: auto; min-height: 0; padding: 13px 16px; font-size: 22px; font-weight: 500; border-radius: 5px; }
+html.desktop #modal-layer.pop .modal-item .ic { width: 26px; height: 26px; margin-right: 18px; color: var(--sub); }
+html.desktop.mouse #modal-layer .modal-item.focused { box-shadow: none; }
+html.desktop.mouse #modal-layer.pop .modal-item.focused:not(:hover) { background: transparent; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px); } }
+html.desktop .devices { width: 540px !important; }
+html.desktop .devices .modal-item.on, html.desktop #modal-layer.pop .devices .modal-item.on .ic { color: var(--accent); }
+html.desktop .dev-label { margin: 14px 16px 6px; font-size: 19px; font-weight: 700; color: var(--sub); }
+html.desktop .dev-row { display: flex; align-items: center; padding: 11px 16px; font-size: 22px; }
+html.desktop .dev-row .ic { width: 26px; height: 26px; margin-right: 18px; color: var(--accent); }
+html.desktop .dev-hint, html.desktop .devices .hdr-hint { margin: 4px 16px 12px; font-size: 19px; line-height: 1.4; color: var(--sub); }
+html.desktop .devices .hdr-body { padding: 0; }
+html.desktop.remote #mp-devices, html.desktop.linked #mp-devices { color: var(--accent); }
+
+/* Song lists */
+html.desktop .track-row { position: relative; border-radius: 6px; }
+html.desktop.mouse .track.focused { box-shadow: none; background: transparent; }
+html.desktop .track-row:hover .track, html.desktop.mouse .track-row:hover .track.focused { background: rgba(255, 255, 255, .08); }
+html.desktop .track.sel, html.desktop .track-row:hover .track.sel, html.desktop.mouse .track.sel.focused { background: rgba(255, 255, 255, .2); }
+html.desktop.mouse .track-row:not(:hover) .track.focused:not(.playing) .t-num .ic.play { display: none; }
+html.desktop.mouse .track-row:not(:hover) .track.focused:not(.playing) .t-num > span { display: inline; }
+html.desktop .track .t-main .cover { position: relative; }
+html.desktop .track .t-num:hover { color: var(--fg); }
+html.desktop .track-row.unfound { display: none; }
+html.desktop.mouse .play-big.focused, html.desktop.mouse .chip.focused { box-shadow: none; }
+html.desktop .tl-head .sorts { cursor: pointer; }
+html.desktop .tl-head .sorts:hover, html.desktop .tl-head .up, html.desktop .tl-head .down { color: var(--fg); }
+html.desktop .tl-head .up::after { content: ' ▲'; color: var(--accent); font-size: 14px; }
+html.desktop .tl-head .down::after { content: ' ▼'; color: var(--accent); font-size: 14px; }
+html.desktop .list-find { margin-left: auto; display: flex; align-items: center; width: 60px; height: 52px; padding: 0 15px; border-radius: 6px; overflow: hidden; color: var(--sub); cursor: pointer; transition: width .18s ease; }
+html.desktop .list-find:hover { color: var(--fg); }
+html.desktop .list-find .ic { width: 28px; height: 28px; flex: none; }
+html.desktop .list-find input { flex: 1; min-width: 0; margin-left: 12px; background: none; border: 0; outline: 0; box-shadow: none; color: var(--fg); font-size: 21px; opacity: 0; }
+html.desktop .list-find:focus-within, html.desktop .list-find:has(input:not(:placeholder-shown)) { width: 330px; background: rgba(255, 255, 255, .1); }
+html.desktop .list-find:focus-within input, html.desktop .list-find input:not(:placeholder-shown) { opacity: 1; box-shadow: none !important; }
+
+/* Dragging */
+#drag-ghost { position: fixed; left: 0; top: -200px; max-width: 460px; padding: 12px 20px; border-radius: 8px; background: var(--accent); color: #000; font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.desktop.dragging .lib-row.drop-on { background: var(--accent); color: #000; }
+html.desktop.dragging .lib-row.drop-on * { color: #000; }
+html.desktop.dragging #sidepanel.drop-on, html.desktop.dragging #mp-queue.drop-on { box-shadow: inset 0 0 0 3px var(--accent); }
+html.desktop .track-row.drop-before::before, html.desktop .track-row.drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 3; }
+html.desktop .track-row.drop-before::before { top: -2px; }
+html.desktop .track-row.drop-after::after { bottom: -2px; }
+
+/* Progress */
+#time-bubble { position: fixed; z-index: 70; transform: translate(-50%, -100%); padding: 6px 12px; border-radius: 6px; background: #282828; color: #fff; font-size: 19px; font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+html.desktop .scrubbing #mp-bar, html.desktop .scrubbing .np-bar-fill { width: var(--scrub) !important; background: var(--accent); transition: none; }
+
+/* Title at the top of a scrolled list */
+html.desktop .stickybar { position: absolute; left: 0; right: 0; top: 0; z-index: 5; height: 92px; padding: 0 40px; display: flex; align-items: center; gap: 22px; background: #1c1c1e; border-radius: 10px 10px 0 0; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
+html.desktop .stickybar.on { opacity: 1; visibility: visible; }
+html.desktop .stickybar .play-big { width: 62px; height: 62px; flex: none; margin: 0; }
+html.desktop .stickybar .play-big .ic { width: 30px; height: 30px; }
+html.desktop .sb-title { font-size: 32px; font-weight: 800; letter-spacing: -.4px; color: var(--fg); }
+
+/* Top bar, library, columns */
+html.desktop #btn-forward { width: 52px; height: 52px; margin: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+html.desktop #btn-forward .ic { width: 26px; height: 26px; color: var(--sub); transform: scaleX(-1); }
+html.desktop #btn-forward:hover .ic { color: var(--fg); }
+html.desktop #btn-forward.dim { opacity: .3; cursor: default; }
+html.desktop .lib-find { flex: none; display: flex; align-items: center; margin: 0 8px 10px; padding: 0 14px; height: 48px; border-radius: 6px; background: rgba(255, 255, 255, .1); color: var(--sub); }
+html.desktop .lib-find.hidden, html.desktop #main.lib-small .lib-find, html.desktop #main.lib-small .lib-glass { display: none; }
+html.desktop .lib-find .ic { width: 24px; height: 24px; margin-right: 12px; flex: none; }
+html.desktop .lib-find input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg); font-size: 20px; }
+html.desktop .lib-none { padding: 14px; font-size: 20px; color: var(--sub); }
+html.desktop .grip { position: absolute; top: var(--top); bottom: calc(var(--mini) + var(--linkbar)); width: 16px; z-index: 6; cursor: col-resize; }
+html.desktop .grip::after { content: ''; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: transparent; transition: background .15s; }
+html.desktop .grip:hover::after, html.desktop .grip.on::after { background: rgba(255, 255, 255, .6); }
+html.desktop .grip-lib { left: calc(var(--gap) * 1.5 + var(--sidebar) - 8px); }
+html.desktop .grip-panel { right: calc(var(--gap) * 1.5 + var(--panel) - 8px); display: none; }
+html.desktop #main.panel-on .grip-panel { display: block; }
+html.desktop #main.lib-small .grip-lib, html.desktop #main.full .grip { display: none; }
+
+/* Settings */
+html.desktop .settings-top { position: sticky; top: -32px; z-index: 5; flex-wrap: wrap; background: var(--base); margin: -32px -40px 0; padding: 32px 40px 16px; }
+html.desktop .settings-jumps { width: 100%; display: flex; gap: 10px; margin-top: 18px; overflow-x: auto; scrollbar-width: none; }
+html.desktop .settings-jumps .chip { flex: none; margin: 0; height: 44px; padding: 0 20px; font-size: 19px; cursor: pointer; color: var(--fg); }
+html.desktop .settings-jumps .chip:hover { background: var(--elev3, #3a3a3a); }
+html.desktop .settings-jumps .chip.active { background: #fff; color: #000; }
+html.desktop .key-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 4px 40px; font-size: 21px; color: var(--sub); }
+html.desktop .key-table > div { display: flex; align-items: center; gap: 18px; min-height: 46px; }
+html.desktop .key-table kbd { flex: none; min-width: 190px; padding: 5px 0; font: inherit; font-weight: 700; color: var(--fg); }
+html.desktop .modal.keys-modal { width: 1080px; max-width: 94vw; }
+html.desktop .keys-modal .key-table { padding: 8px 24px 16px; overflow-y: auto; }

@@ -379,7 +379,7 @@ var BookViews = (function () {
     function rateMenu() {
       UI.modal(T('Tempo'), Book.rates.map(function (r) {
         return { icon: Book.rate() === r ? 'play' : 'clock', label: r + '×', action: function () { Book.setRate(r); } };
-      }));
+      }), { menu: true });
     }
 
     function sleepMenu() {
@@ -389,7 +389,7 @@ var BookViews = (function () {
       });
       if (Book.chapters().length) items.push({ icon: 'clock', label: T('Ende des Kapitels'), action: function () { Book.setSleepChapter(); U.toast(T('Sleep-Timer: Ende des Kapitels')); } });
       if (left) items.unshift({ icon: 'close', label: T('Sleep-Timer ausschalten'), action: function () { Book.cancelSleep(); U.toast(T('Sleep-Timer aus')); } });
-      UI.modal(left > 0 ? T('Sleep-Timer · noch {time}', { time: U.fmtTime(left / 1000) }) : left < 0 ? T('Sleep-Timer · Ende des Kapitels') : T('Sleep-Timer'), items);
+      UI.modal(left > 0 ? T('Sleep-Timer · noch {time}', { time: U.fmtTime(left / 1000) }) : left < 0 ? T('Sleep-Timer · Ende des Kapitels') : T('Sleep-Timer'), items, { menu: true });
     }
 
     function renderSleep() {

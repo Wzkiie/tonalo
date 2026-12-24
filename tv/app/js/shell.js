@@ -18,7 +18,8 @@ var Shell = (function () {
     home.title = T('Start'); search.title = T('Suchen'); settings.title = T('Einstellungen');
     var clear = h('button.top-clear.hidden', { title: T('Leeren'), onclick: function () { field.value = ''; paintClear(); focusSearch(); query(); } }, UI.icon('close'));
     var bar = h('div#topbar.nav-container', { dataset: { region: 'top' } },
-      h('div.top-side', null, U.$('.brand', sidebar), U.$('#btn-back')),
+      h('div.top-side', null, U.$('.brand', sidebar), U.$('#btn-back'),
+        h('button#btn-forward.icon-btn.dim', { title: T('Vorwärts'), onclick: function () { App.forward(); } }, UI.icon('back'))),
       h('div.top-mid', null, home, h('div.top-search', null, search, field, clear)),
       h('div.top-side.end', null, settings, user));
     main.insertBefore(bar, main.firstChild);
@@ -58,15 +59,24 @@ var Shell = (function () {
   function searched(q) { if (document.activeElement !== field) { field.value = q; field.paint(); } }
 
   // ---------------- Library: the sections as chips, below them favorites and the playlists
+  var look = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Playlists durchsuchen') }), finder = h('div.lib-find.hidden', null, UI.icon('search'), look);
   var list = h('div.lib-rows'), playlists = [], seq = 0, loadedAt = 0;
   (function () {
     var lib = U.$('.side-panel.lib', sidebar), chips = U.$('.lib-list', sidebar);
     U.$('.side-panel', sidebar).classList.add('hidden'); // brand, home and search live in the top bar now
     var fold = h('button.lib-fold.focusable', { title: T('Bibliothek'), onclick: function () { U.store.set('libSmall', !U.store.get('libSmall', false)); layout(); } }, UI.icon('library'), h('span', { text: T('Bibliothek') }));
     var plus = h('button.lib-plus.focusable', { title: T('Neue Playlist'), onclick: create }, UI.icon('plus'));
-    lib.replaceChild(h('div.lib-head', null, fold, plus), U.$('.side-label', lib));
+    var glass = h('button.lib-plus.focusable', { title: T('Playlists durchsuchen'), onclick: function () {
+      var on = finder.classList.toggle('hidden') === false;
+      if (on) look.focus(); else if (look.value) { look.value = ''; drawLibrary(); }
+    } }, UI.icon('search'));
+    glass.classList.add('lib-glass');
+    look.addEventListener('input', drawLibrary);
+    look.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); glass.click(); } });
+    lib.replaceChild(h('div.lib-head', null, fold, glass, plus), U.$('.side-label', lib));
     list.addEventListener('scroll', function () { list.classList.toggle('scrolled', list.scrollTop > 0); });
     lib.insertBefore(list, chips.nextSibling);
+    lib.insertBefore(finder, list);
     var fav = nav('starred');
     fav.classList.add('lib-row');
     fav.title = T('Favoriten');
@@ -82,13 +92,16 @@ var Shell = (function () {
     } }, UI.cover(p.coverArt || p.id, 120, 'tiny'),
       h('span.lr-text', null, h('span.lr-title.ellipsis', { text: p.name }),
         h('span.lr-sub', null, UI.Pins.has(p) ? UI.icon('pin') : null, h('span.ellipsis', { text: T.n(p.songCount || 0, '{n} Song', '{n} Songs') }))));
+    el._playlist = p; // songs can be dropped here
     el.addEventListener('options', function () { Menus.playlist(p); });
     return el;
   }
   function drawLibrary() {
     var top = list.scrollTop;
     list.innerHTML = '';
-    UI.Pins.sort(playlists).forEach(function (p) { list.appendChild(rowOf(p)); });
+    var q = SmartSearch.normalize(look.value);
+    UI.Pins.sort(playlists).forEach(function (p) { if (!q || SmartSearch.normalize(p.name).indexOf(q) >= 0) list.appendChild(rowOf(p)); });
+    if (q && !list.firstChild) list.appendChild(h('div.lib-none', { text: T('Nichts gefunden.') }));
     list.scrollTop = top;
     mark();
   }
@@ -103,7 +116,7 @@ var Shell = (function () {
       .catch(function () { setTimeout(function () { if (my === seq && App.account()) refresh(); }, 10000); });
   }
   // Anything that changes a playlist here shows up at once; changes from other devices when the window comes back
-  ['createPlaylist', 'renamePlaylist', 'deletePlaylist', 'removeFromPlaylist', 'addToPlaylist'].forEach(function (k) {
+  ['createPlaylist', 'replacePlaylist', 'renamePlaylist', 'deletePlaylist', 'removeFromPlaylist', 'addToPlaylist'].forEach(function (k) {
     var f = API[k];
     if (f) API[k] = function () { return f.apply(API, arguments).then(function (r) { refresh(); return r; }); };
   });
@@ -149,6 +162,8 @@ var Shell = (function () {
     body.appendChild(h('h3.sp-label', { text: title }));
     U.$('.sp-label:last-child', body).appendChild(h('button.show-all.focusable', { text: T('Alle anzeigen'), onclick: function () { App.go('queue'); } }));
     var box = UI.trackList(items, { showCover: true, header: false, onPlay: function (i) { Player.jump(from + i); },
+      queueFrom: from, removeLabel: T('Aus Warteschlange entfernen'),
+      remove: function (at) { at.map(function (i) { return from + i; }).sort(function (a, b) { return b - a; }).forEach(function (i) { Player.removeAt(i); }); },
       menuExtra: function (i) { return [{ icon: 'close', label: T('Aus Warteschlange entfernen'), action: function () { Player.removeAt(from + i); } }]; } });
     body.appendChild(box);
   }
@@ -257,7 +272,7 @@ var Shell = (function () {
   // Groups the flat list of views.js into sections and adds a search over them
   function settings(el) {
     var kids = [].slice.call(el.children), title = kids.shift(), groups = [], cur = null;
-    var page = h('div.settings-page'), find = h('input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Suchen') });
+    var page = h('div.settings-page'), find = h('input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Suchen') }), jumps = h('div.settings-jumps');
     kids.forEach(function (k) {
       if (k.classList.contains('settings-section')) { cur = h('section.settings-group', null, k); groups.push(cur); page.appendChild(cur); return; }
       if (!cur || k.classList.contains('version')) { page.appendChild(k); return; }
@@ -267,7 +282,24 @@ var Shell = (function () {
       else cur.appendChild(k);
     });
     groups = groups.filter(function (g) { if (g.children.length < 2) page.removeChild(g); return g.children.length > 1; });
-    page.insertBefore(h('div.settings-top', null, title, h('label.settings-find', null, UI.icon('search'), find)), page.firstChild);
+    page.insertBefore(h('div.settings-top', null, title, h('label.settings-find', null, UI.icon('search'), find), jumps), page.firstChild);
+    // The sections as buttons: they stay at the top and show where the page is
+    groups.forEach(function (g) {
+      jumps.appendChild(h('button.chip', { text: g.firstChild.textContent, onclick: function () {
+        if (find.value) { find.value = ''; find.dispatchEvent(new Event('input')); }
+        el.scrollTo({ top: g.offsetTop - jumps.parentNode.offsetHeight - 12, behavior: 'smooth' });
+      } }));
+    });
+    function here() {
+      var y = el.scrollTop + jumps.parentNode.offsetHeight + 60, at = 0;
+      groups.forEach(function (g, i) { if (g.offsetTop <= y) at = i; });
+      if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4) at = groups.length - 1;
+      [].forEach.call(jumps.children, function (b, i) {
+        if (b.classList.toggle('active', i === at) && b.offsetLeft) jumps.scrollLeft = b.offsetLeft - jumps.clientWidth / 2 + b.offsetWidth / 2;
+      });
+    }
+    el.addEventListener('scroll', here, { passive: true });
+    setTimeout(here, 0);
     el.appendChild(page);
     find.addEventListener('keydown', function (e) { if (e.keyCode === 13) e.preventDefault(); });
     find.addEventListener('input', function () {
@@ -285,8 +317,10 @@ var Shell = (function () {
   return {
     setting: setting, choice: choice, settings: settings,
     // Another account or a fresh start: never show the library of the one before
-    start: function () { entry = null; playlists = []; shown = ''; list.innerHTML = ''; field.value = ''; field.paint(); refresh(); layout(); },
-    view: function (e) { entry = e; main.dataset.view = e.name; if (document.activeElement !== field) { field.value = e.name === 'search' ? U.ustore.get('lastSearch', '') : ''; field.paint(); } mark(); layout(); },
+    create: create,
+    ahead: function (on) { U.$('#btn-forward').classList.toggle('dim', !on); },
+    start: function () { entry = null; look.value = ''; finder.classList.add('hidden'); playlists = []; shown = ''; list.innerHTML = ''; field.value = ''; field.paint(); refresh(); layout(); },
+    view: function (e) { entry = e; main.dataset.view = e.name; if (document.activeElement !== field) { field.value = e.name === 'search' ? U.ustore.get('lastSearch', '') : ''; field.paint(); } mark(); layout(); Handling.view(e); },
     searched: searched, focusSearch: focusSearch, togglePanel: togglePanel
   };
 })();

@@ -316,8 +316,10 @@ var UI = (function () {
       var playing = Player.current() && Player.current().id === s.id;
       var num = opts.numbers === 'track' ? (s.track || i + 1) : i + 1;
       var openMenu = function () { Menus.song(s, opts.menuExtra ? opts.menuExtra(i) : null); };
+      // On the PC a list can be sorted: what plays follows the order on screen
+      var play = function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, U.desktop ? songs.indexOf(s) : i); };
       var row = h('button.track.focusable' + (playing ? '.playing' : ''),
-        { onclick: function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, i); }, dataset: { id: s.id } },
+        { onclick: function (e) { if (!U.desktop || !Handling.click(e, row)) play(); }, dataset: { id: s.id } },
         h('span.t-num', null, h('span', { text: num }), Icon.el('play', 24, 'play'), Icon.el('bars', 24, 'eq')),
         h('span.t-main', null,
           opts.showCover ? cover(s.coverArt || s.albumId, 80, 'tiny') : null,
@@ -330,7 +332,8 @@ var UI = (function () {
         h('span.t-heart', null, heartIcon(s.starred)),
         h('span.t-dur', { text: U.fmtTime(s.duration) })
       );
-      row.addEventListener('options', openMenu);
+      if (U.desktop) { row._song = s; row._i = i; row._list = list; row._play = play; }
+      row.addEventListener('options', function () { if (U.desktop) Handling.menu(row, openMenu); else openMenu(); });
       // Am PC: ein Klick auf das Herz nimmt den Song aus den Favoriten oder fügt ihn hinzu, ohne ihn abzuspielen
       if (U.desktop) {
         var heart = U.$('.t-heart', row);
@@ -344,6 +347,7 @@ var UI = (function () {
       list.appendChild(h('div.track-row', null, row, more));
     });
     if (!songs.length) list.appendChild(h('div.empty', { text: T('Keine Songs.') }));
+    if (U.desktop) Handling.list(list, songs, opts);
     return list;
   }
 
@@ -411,6 +415,8 @@ var UI = (function () {
     opts = opts || {};
     var layer = U.$('#modal-layer');
     var prevFocus = Nav.current();
+    // On the PC a menu opens where it was asked for
+    var spot = U.desktop && (opts.pop || (items.length && (opts.head || opts.menu))) ? Handling.place(opts) : null;
     // Ein Klick neben das Fenster schließt es (Maus am PC), wie die Zurück-Taste
     if (!layer.dataset.outside) {
       layer.dataset.outside = '1';
@@ -450,6 +456,8 @@ var UI = (function () {
     layer.innerHTML = '';
     layer.appendChild(box);
     layer.classList.remove('hidden');
+    layer.classList.toggle('pop', !!spot);
+    if (spot) { Handling.put(box, spot); entry.replace = function () { Handling.put(box, spot); }; }
     App.updateScope();
     Nav.focusFirst(box);
     return entry;
@@ -525,7 +533,7 @@ var Menus = (function () {
       pls.filter(ownPlaylist).forEach(function (p) {
         items.push({ icon: 'playlist', label: p.name, action: function () { addChecked(p, songs); } });
       });
-      UI.modal(T('Zur Playlist hinzufügen'), items);
+      UI.modal(T('Zur Playlist hinzufügen'), items, { menu: true, follow: true });
     }).catch(App.error);
   }
 
@@ -596,7 +604,7 @@ var Menus = (function () {
       return { icon: m.icon, label: m.label, action: function () { go({ mood: m.id }); } };
     }), [{ icon: 'edit', label: T('Eigener Wunsch …'), action: function () {
       UI.prompt(T('Wunsch an den DJ'), '', T('Los'), function (text) { go({ wish: text }); });
-    } }]));
+    } }]), { menu: true });
   }
   // The first song plays at once, the DJ goes on from there
   function djFrom(songs, name) { DJ.start({ songs: songs, name: name }).then(function (ok) { if (ok) App.go('nowplaying'); }); }
@@ -628,8 +636,19 @@ var Menus = (function () {
       { icon: 'addQueue', label: T('Zur Warteschlange hinzufügen'), action: function () { withSongs(Player.enqueue); } },
       DJ.ready() ? { icon: 'dj', label: T('DJ ab hier starten'), action: function () { withSongs(function (s) { djFrom(s, p.name); }); } } : null,
       { icon: 'pin', label: UI.Pins.has(p) ? T('Anheften aufheben') : T('Oben anheften'), action: function () { UI.Pins.toggle(p); App.reload(); } }
-    ], { head: { coverId: p.coverArt || p.id, title: p.name, sub: T('Playlist') } });
+    ].concat(U.desktop && ownPlaylist(p) ? [
+      { icon: 'edit', label: T('Umbenennen'), action: function () {
+        UI.prompt(T('Playlist umbenennen'), p.name, T('Speichern'), function (name) {
+          API.renamePlaylist(p.id, name).then(function () { U.toast(T('Umbenannt in „{name}“', { name: name })); App.reload(); }).catch(App.error);
+        });
+      } },
+      { icon: 'trash', label: T('Playlist löschen'), danger: true, action: function () {
+        UI.confirm(T('„{name}“ löschen?', { name: p.name }), T('Löschen'), function () {
+          API.deletePlaylist(p.id).then(function () { U.toast(T('„{name}“ gelöscht', { name: p.name })); App.forget(p.id); App.reload(); }).catch(App.error);
+        }, 'trash');
+      } }
+    ] : []), { head: { coverId: p.coverArt || p.id, title: p.name, sub: T('Playlist') } });
   }
 
-  return { song: song, album: album, artist: artist, radio: radio, dj: dj, artistShuffle: artistShuffle, addToPlaylist: addToPlaylist, ownPlaylist: ownPlaylist, playlist: playlistMenu };
+  return { song: song, album: album, artist: artist, radio: radio, dj: dj, artistShuffle: artistShuffle, addToPlaylist: addToPlaylist, addTo: addChecked, ownPlaylist: ownPlaylist, playlist: playlistMenu };
 })();

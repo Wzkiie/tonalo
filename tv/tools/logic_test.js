@@ -25,7 +25,7 @@ function browser(desktop) {
     console: { log: noop, warn: noop, error: console.error }, localStorage, Audio, navigator: { userAgent: '' }, Math, Date, JSON, Promise,
     setTimeout: (f, ms) => { const t = setTimeout(f, ms); t.unref(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms); t.unref(); return t; }, clearInterval,
-    addEventListener: noop, document: { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => new Audio(), body: { appendChild: noop } },
+    addEventListener: noop, CustomEvent: function () {}, document: { addEventListener: noop, dispatchEvent: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => new Audio(), body: { appendChild: noop } },
     T: (s) => s, I18N: { lang: () => 'de', locale: () => 'de-DE' },
     API: { getConfig: () => ({ url: 'http://nas' }), client: 'test', base: () => 'http://x', streamUrl: (id) => 'http://x/stream?id=' + id, scrobble: (id, sub) => { calls.push([id, sub]); }, savePlayQueue: noop },
     App: { djChanged: noop, settings: () => w.settings, account: () => ({ id: 'a' }) },
@@ -161,6 +161,28 @@ const tests = {
     const show = (Y) => { const r = Y.compute(year); return JSON.stringify([r.count, r.minutes, r.songs.map((x) => [x.id, x.n]), r.artists.map((x) => [x.name, x.n]), r.albums.map((x) => [x.name, x.n]), r.month, r.day]); };
     assert.equal(show(A), show(B)); assert.equal(A.compute(year).artists.length, 3, 'with and without an artist id it is one artist');
     B.record(s(1, { title: 'Corrected', duration: 100 }), now - 1e6); A.sync(all(B)); assert.equal(show(A), show(B)); assert.ok(A.compute(year).songs.some((x) => x.s[0] === 'Corrected'));
+  },
+  'year: what the story tells, worked out like on the iPhone'() {
+    const { w } = browser(true), y = new Date().getFullYear(), at = (h) => new Date(y, 0, 1, 0, 0, 0).getTime() + h * 3600000;
+    w.U.ustore.setNs('a');
+    w.YearLog.reset();
+    const song = (id, artist, year, genre) => ({ id, title: 'T' + id, artist, artistId: 'ar' + artist, album: 'Al' + artist, albumId: 'al' + artist, genre, year, duration: 180 });
+    const a = song('a', 'X', 1994, 'Pop'), b = song('b', 'X', 1994, 'Pop'), c = song('c', 'Y', 2015, 'Rock'), d = song('d', 'Z', 0, ''), e = song('e', 'Z', y + 5, '');
+    let h = 0;
+    for (const s of [b, a, b, a, c, c, c, d, e]) w.YearLog.record(s, at(h++)); // one an hour: a and b tie, and so do 1994 with 4 and nothing else
+    let r = w.YearLog.compute(y);
+    assert.deepStrictEqual([r.songCount, r.artistCount, r.albumCount, r.genreCount], [5, 3, 3, 2]);
+    assert.deepStrictEqual([r.medianYear, r.decade], [1994, 1990]); // no year and a year to come don't count
+    assert.strictEqual(JSON.stringify(r.eras.map((x) => [x.year, x.song.id, x.n])), JSON.stringify([[1994, 'a', 2], [2015, 'c', 3]]));
+    assert.deepStrictEqual([r.artists[0].name, r.artists[0].song.id, r.artists[0].minutes], ['X', 'a', 12]);
+    // The time machine stops at ten years: the ones heard most, of two alike the newer one
+    const { w: w2 } = browser(true); w2.U.ustore.setNs('a'); w2.YearLog.reset();
+    let k = 0;
+    for (let i = 0; i < 14; i++) for (let n = 0; n < (i === 0 ? 3 : i < 4 ? 2 : 1); n++) w2.YearLog.record(song('y' + i, 'X', 1970 + i, 'Pop'), at(k++));
+    assert.strictEqual(w2.YearLog.compute(y).eras.map((x) => x.year).join(), '1970,1971,1972,1973,1978,1979,1980,1981,1982,1983');
+    assert.strictEqual(r.listener, 'allRounder'); // under 20 listens say nothing yet
+    for (let i = 0; i < 30; i++) w.YearLog.record(a, at(h++));
+    assert.strictEqual(w.YearLog.compute(y).listener, 'devoted');
   },
   'year: cleared stays cleared, bad data stays out'() {
     const { w, U } = browser(true), Y = w.YearLog, now = Math.floor(Date.now() / 1000), y = new Date(now * 1000).getFullYear();
@@ -403,6 +425,23 @@ const tests = {
     const before = P.queue().length; assert.ok(before >= 6);
     P.jump(before - 1); await settle();
     assert.ok(P.queue().length > before);
+  },
+  async 'year: the months on the home page, compared with the iPhone'() {
+    const { w } = browser(true), Y = w.YearLog, now = Math.floor(Date.now() / 1000), row = () => JSON.stringify(Y.sync({ op: 'days' }).season);
+    assert.strictEqual(row(), '[0,true,12,1]');
+    Y.sync({ op: 'put', season: [now - 50, true, 3, 5] }); assert.strictEqual(row(), `[${now - 50},true,3,5]`);
+    Y.sync({ op: 'put', season: [now - 60, false, 1, 2] }); assert.strictEqual(row(), `[${now - 50},true,3,5]`, 'the older one loses');
+    for (const bad of [[now, true, 0, 5], [now, true, 3, 13], [now, 'yes', 3, 5], [now + 900000, true, 3, 5], 'x', { 0: now }]) Y.sync({ op: 'put', season: bad });
+    assert.strictEqual(row(), `[${now - 50},true,3,5]`);
+    const rev = Y.rev(); Y.setMonths({ from: 7 }); assert.ok(Y.rev() > rev && Y.sync({ op: 'days' }).season[0] >= now);
+    // Which year shows in which month
+    const y = new Date().getFullYear(), m = new Date().getMonth() + 1, shown = m <= 6 ? y - 1 : y;
+    for (let i = 0; i < 10; i++) Y.record({ id: 's' + i, title: 't', duration: 100 }, new Date(shown, 0, 5).getTime() + i * 1000);
+    Y.setMonths({ from: m, to: m }); assert.strictEqual(Y.season(), shown);
+    Y.setMonths({ from: m % 12 + 1, to: m % 12 + 1 }); assert.strictEqual(Y.season(), 0);
+    Y.setMonths({ from: m, to: (m + 9) % 12 + 1 }); assert.strictEqual(Y.season(), shown, 'over the turn of the year');
+    Y.hide(shown); assert.strictEqual(Y.season(), 0); Y.setMonths({ on: false }); Y.setMonths({ on: true }); assert.strictEqual(Y.season(), shown);
+    assert.strictEqual(browser(false).w.YearLog.sync({ op: 'days' }).season, undefined, 'the TV has no banner');
   },
   async 'link service: malformed pairing, websites, removing the DJ'() {
     process.env.TONALO_PORT = String(PORT);

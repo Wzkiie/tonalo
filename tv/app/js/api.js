@@ -185,6 +185,8 @@ var API = (function () {
       return call('updatePlaylist', { playlistId: playlistId, songIdToAdd: songIds });
     },
     createPlaylist: function (name, songIds) { return call('createPlaylist', { name: name, songId: songIds }); },
+    // createPlaylist with an id replaces all songs of that playlist
+    replacePlaylist: function (id, songIds) { return call('createPlaylist', { playlistId: id, songId: songIds }); },
     renamePlaylist: function (id, name) { return call('updatePlaylist', { playlistId: id, name: name }); },
     removeFromPlaylist: function (id, index) { return call('updatePlaylist', { playlistId: id, songIndexToRemove: index }); },
     deletePlaylist: function (id) { return call('deletePlaylist', { id: id }); },

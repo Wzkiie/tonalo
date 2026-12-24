@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('TonaloNative', {
     pluginStatus: () => ipcRenderer.invoke('sd-plugin-status'),
     pluginInstall: () => ipcRenderer.invoke('sd-plugin-install')
   },
+  // Keep running without a window, start with the computer
+  app: { options: () => ipcRenderer.invoke('app-options'), set: (key, on) => ipcRenderer.send('app-set', String(key), !!on) },
   updates: {
     ready: () => ipcRenderer.send('upd-ready'),
     check: () => ipcRenderer.send('upd-check'),

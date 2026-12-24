@@ -65,6 +65,7 @@ var Views = (function () {
       var recent = lists[0];
       UI.heroBg(el, recent[0] ? API.cover(recent[0].coverArt || recent[0].id, 120) : null, [40, 40, 40]);
       el.appendChild(h('h1.page-title', { text: greeting() }));
+      if (U.desktop) el.appendChild(YearStory.banner());
       var tiles = [
         UI.shortcut({ art: { cls: 'liked', icon: 'heartFill' }, label: T('Favoriten'), onClick: function () { App.go('starred'); } }),
         UI.shortcut({ art: { cls: 'mix', icon: 'shuffle' }, label: T('Zufallsmix'), onClick: function () {
@@ -76,8 +77,6 @@ var Views = (function () {
         if (DJ.playing() && !Player.paused()) { App.go('nowplaying'); return; }
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });
       }, onOptions: function () { Menus.dj(); } }));
-      var yr = U.desktop ? YearLog.season() : 0;
-      if (yr) tiles.splice(DJ.ready() ? 1 : 0, 0, UI.shortcut({ art: { cls: 'mix', icon: 'sparkle' }, label: T('Dein Musikjahr {year}', { year: yr }), onClick: function () { YearLog.open(yr); } }));
       var cur = Player.current();
       if (cur) tiles.push(UI.shortcut({ coverId: cur.coverArt || cur.albumId, label: T('Weiterhören: {title}', { title: cur.title }), onClick: function () { Player.play(); App.go('nowplaying'); } }));
       recent.slice(0, 8 - tiles.length - (ABS.connected() ? 1 : 0)).forEach(function (a) {
@@ -290,7 +289,7 @@ var Views = (function () {
           } },
           { icon: 'trash', label: T('Playlist löschen'), danger: true, action: function () {
             UI.confirm(T('„{name}“ löschen?', { name: pl.name }), T('Löschen'), function () {
-              API.deletePlaylist(pl.id).then(function () { U.toast(T('„{name}“ gelöscht', { name: pl.name })); App.back(); App.reload(); }).catch(App.error);
+              API.deletePlaylist(pl.id).then(function () { U.toast(T('„{name}“ gelöscht', { name: pl.name })); if (U.desktop) App.forget(pl.id); else App.back(); App.reload(); }).catch(App.error);
             }, 'trash');
           } }
         ], { head: { coverId: pl.coverArt || pl.id, title: pl.name, sub: T('Playlist') } });
@@ -300,18 +299,33 @@ var Views = (function () {
         type: pl.public ? T('Öffentliche Playlist') : T('Playlist'), title: pl.name, coverId: pl.coverArt || pl.id, desc: pl.comment,
         meta: [pl.owner ? h('span', { style: 'color:#fff;font-weight:700', text: pl.owner }) : null, T.n(songs.length, '{n} Song, {dur}', '{n} Songs, {dur}', { dur: U.fmtDuration(pl.duration) })]
       }));
-      el.appendChild(h('div.action-bar.nav-container', null,
+      var bar = h('div.action-bar.nav-container', null,
         UI.playBig(function () { Player.playList(songs, 0); }, true),
         UI.iconBtn('shuffle', function () { Player.playList(songs, 0, { shuffle: true }); }, T('Zufällig')),
         songs.length >= 4 ? UI.iconBtn('sparkle', function () { Player.playList(songs, 0, { shuffle: true, smart: true }); }, T('Smart Shuffle')) : null,
         pinBtn(pl),
         UI.iconBtn('addQueue', function () { Player.enqueue(songs); }, T('Zur Warteschlange')),
         own ? UI.iconBtn('more', more, T('Mehr')) : null
-      ));
-      el.appendChild(UI.trackList(songs, { showCover: true, showAlbum: true, menuExtra: own ? function (i) {
-        return [{ icon: 'close', label: T('Aus Playlist entfernen'), action: function () {
-          API.removeFromPlaylist(pl.id, i).then(function () { U.toast(T('Aus „{name}“ entfernt', { name: pl.name })); App.reload(); }).catch(App.error);
-        } }];
+      );
+      el.appendChild(bar);
+      function remove(at) {
+        API.removeFromPlaylist(pl.id, at).then(function () { U.toast(T('Aus „{name}“ entfernt', { name: pl.name })); App.reload(); }).catch(App.error);
+      }
+      // Dragged to another place (PC): the whole list is written again, so first look whether it is still the one on screen
+      var was = songs.map(function (s) { return s.id; });
+      function reorder(from, to) {
+        var moved = from.map(function (i) { return was[i]; }), next = [];
+        was.forEach(function (id, i) { if (i === to) next = next.concat(moved); if (from.indexOf(i) < 0) next.push(id); });
+        if (to >= was.length) next = next.concat(moved);
+        if (next.join() === was.join()) return;
+        API.playlist(pl.id).then(function (now) {
+          if (A(now.entry).map(function (s) { return s.id; }).join() !== was.join()) { U.toast(T('Die Playlist wurde inzwischen geändert.')); App.reload(); return null; }
+          return API.replacePlaylist(pl.id, next).then(function () { App.reload(); });
+        }).catch(App.error);
+      }
+      el.appendChild(UI.trackList(songs, { showCover: true, showAlbum: true, sortable: 'pl-' + pl.id, bar: bar, reorder: own ? reorder : null,
+        remove: own ? remove : null, removeLabel: T('Aus Playlist entfernen'), menuExtra: own ? function (i) {
+        return [{ icon: 'close', label: T('Aus Playlist entfernen'), action: function () { remove(i); } }];
       } : null }));
     });
     return { el: el };
@@ -389,12 +403,13 @@ var Views = (function () {
       el.appendChild(hero({ type: T('Sammlung'), title: T('Favoriten'), art: art,
         meta: [me ? h('span', { style: 'color:#fff;font-weight:700', text: me.user }) : null, T.n(s.songs.length, '{n} Song', '{n} Songs')] }));
       if (s.songs.length) {
-        el.appendChild(h('div.action-bar.nav-container', null,
+        var bar = h('div.action-bar.nav-container', null,
           UI.playBig(function () { Player.playList(s.songs, 0); }, true),
           UI.iconBtn('shuffle', function () { Player.playList(s.songs, 0, { shuffle: true }); }, T('Zufällig')),
           s.songs.length >= 4 ? UI.iconBtn('sparkle', function () { Player.playList(s.songs, 0, { shuffle: true, smart: true }); }, T('Smart Shuffle')) : null
-        ));
-        el.appendChild(UI.trackList(s.songs, { showCover: true, showAlbum: true }));
+        );
+        el.appendChild(bar);
+        el.appendChild(UI.trackList(s.songs, { showCover: true, showAlbum: true, sortable: 'starred', bar: bar }));
       } else {
         el.appendChild(h('div.empty', { text: T(U.desktop ? 'Noch keine Favoriten. Rechtsklick auf einen Song → „Zu Favoriten hinzufügen“.' : 'Noch keine Favoriten. Gelbe Taste auf einem Song → „Zu Favoriten hinzufügen“.') }));
       }
@@ -603,7 +618,7 @@ var Views = (function () {
       });
       if (!Player.station()) items.push({ icon: 'clock', label: T('Ende des Songs'), action: function () { Player.setSleep(-1); U.toast(T('Sleep-Timer: Ende des Songs')); } });
       if (left) items.unshift({ icon: 'close', label: T('Sleep-Timer ausschalten'), action: function () { Player.setSleep(0); U.toast(T('Sleep-Timer aus')); } });
-      UI.modal(left > 0 ? T('Sleep-Timer · noch {time}', { time: U.fmtTime(left / 1000) }) : left < 0 ? T('Sleep-Timer · Ende des Songs') : T('Sleep-Timer'), items);
+      UI.modal(left > 0 ? T('Sleep-Timer · noch {time}', { time: U.fmtTime(left / 1000) }) : left < 0 ? T('Sleep-Timer · Ende des Songs') : T('Sleep-Timer'), items, { menu: true });
     }
 
     function djMenu() {
@@ -840,8 +855,10 @@ var Views = (function () {
         if (moving >= from && moving < from + songs.length) holder.appendChild(h('div.move-hint', { text: T('▲ ▼ verschieben · OK ablegen') }));
         var list = UI.trackList(songs, { showCover: true, showAlbum: true, header: false,
           onPlay: function (i) { Player.jump(from + i); },
+          queueFrom: from, removeLabel: T('Aus Warteschlange entfernen'),
+          remove: function (at) { at.map(function (i) { return from + i; }).sort(function (a, b) { return b - a; }).forEach(function (i) { Player.removeAt(i); }); },
           menuExtra: function (i) {
-            return (q.length - idx - 1 > 1 ? [{ icon: 'reorder', label: T('Verschieben'), action: function () { startMove(from + i); } }] : []).concat(extra(from + i));
+            return (!U.desktop && q.length - idx - 1 > 1 ? [{ icon: 'reorder', label: T('Verschieben'), action: function () { startMove(from + i); } }] : []).concat(extra(from + i));
           } });
         holder.appendChild(list);
         upLists.push(list);
@@ -907,6 +924,8 @@ var Views = (function () {
     el.appendChild(option(T('Autoplay'), T('Wenn ein Album oder eine Playlist endet, laufen ähnliche Songs weiter'), [[true, T('An')], [false, T('Aus')]], 'autoplay'));
     el.appendChild(option(T('Lautstärke angleichen'), T('Mit den ReplayGain-Angaben deiner Dateien'), [['off', T('Aus')], ['track', T('Pro Song')], ['album', T('Pro Album')]], 'leveling', function () { Player.applyVolume(); }));
 
+    if (U.desktop) el.appendChild(option(T('Mit einem Klick abspielen'), T('Aus: Ein Klick wählt den Song aus, ein Doppelklick spielt ihn ab'), [[true, T('An')], [false, T('Aus')]], 'oneClick'));
+
     el.appendChild(h('div.settings-section', { text: T('Anzeige') }));
     if (!U.desktop) el.appendChild(option(T('Bildschirmschoner'), T('Schützt das OLED-Panel vor Einbrennen'), [[0, T('Aus')], [1, T('{n} Min.', { n: 1 })], [3, T('{n} Min.', { n: 3 })], [5, T('{n} Min.', { n: 5 })], [10, T('{n} Min.', { n: 10 })]], 'screensaver'));
     el.appendChild(option(T('Startansicht'), null, [['home', T('Start')], ['nowplaying', T('Läuft gerade')], ['albums', T('Alben')]], 'startView'));
@@ -953,7 +972,7 @@ var Views = (function () {
       U.desktop ? UI.button(T('Server ändern'), App.editServer, 'primary', 'edit') : null,
       UI.button(T('Benutzer wechseln'), App.showUsers, U.desktop ? 'outline' : 'primary', 'swap'),
       UI.button(T('Konto entfernen'), function () { UI.confirm(T(U.desktop ? 'Konto „{name}“ von diesem PC entfernen?' : 'Konto „{name}“ von diesem TV entfernen?', { name: cfg.user }), T('Entfernen'), App.logout, 'trash'); }, 'danger', 'logout'),
-      UI.button(T('App beenden'), App.exit, 'outline', 'power')
+      U.desktop ? null : UI.button(T('App beenden'), App.exit, 'outline', 'power')
     ));
 
     // Cloudflare Access und ähnliche: am PC lassen sich die eigenen Header auch nach der Anmeldung ändern
@@ -1023,11 +1042,10 @@ var Views = (function () {
         h('div.setting-desc', { text: T('Tonalo zählt, was du hier hörst, und gleicht es mit deinem gekoppelten iPhone ab. Ein Song zählt nach der Hälfte oder vier Minuten.') }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
         UI.button(T('Dein Musikjahr ansehen'), function () { YearLog.open(); }, 'primary', 'play')));
+      el.appendChild(YearStory.monthsSetting());
       el.appendChild(Desktop.streamDeckSetting());
       el.appendChild(h('div.settings-section', { text: T('Tastatur') }));
-      el.appendChild(h('div.keys', { html:
-        T('<b>Leertaste</b> Play/Pause · <b>Strg + ← / →</b> Song wechseln · <b>Strg + F</b> Suchen · <b>Esc</b> zurück<br>') +
-        T('<b>Rechtsklick</b> Optionen · <b>Strg + Plus / Minus</b> größer, kleiner · <b>Strg + 0</b> Standardgröße') }));
+      el.appendChild(Handling.table());
     } else {
       el.appendChild(h('div.settings-section', { text: T('Fernbedienung') }));
       el.appendChild(h('div.keys', { html:
@@ -1035,6 +1053,7 @@ var Views = (function () {
         T('<b style="color:#e53935">Rot</b> Läuft gerade · <b style="color:#43a047">Grün</b> Suchen · <b style="color:#fdd835">Gelb</b> Optionen · <b style="color:#1e88e5">Blau</b> Play/Pause') }));
     }
     if (U.desktop) {
+      el.appendChild(Desktop.windowSetting());
       el.appendChild(h('div.settings-section', { text: T('Info') }));
       el.appendChild(Desktop.updateSetting());
     }
