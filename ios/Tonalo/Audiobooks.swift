@@ -887,6 +887,20 @@ final class AudiobookLibrary {
         await load(force: true)
     }
 
+    /// All episodes of a podcast. Only those that change are sent: "not finished" would set a started one back to the beginning.
+    func setAllFinished(_ item: ABSItem, finished: Bool) async throws {
+        struct Entry: Encodable { let libraryItemId: String; let episodeId: String; let isFinished: Bool }
+        let episodes = try await self.item(item.id).media.episodes ?? []
+        let changed = episodes.filter { (progress[ABSProgress.key(item.id, $0.id)]?.isFinished == true) != finished }
+        guard !changed.isEmpty else { return }
+        _ = try await send("/api/me/progress/batch/update", method: "PATCH",
+                           body: changed.map { Entry(libraryItemId: item.id, episodeId: $0.id, isFinished: finished) })
+        let keys = Set(changed.map { ABSProgress.key(item.id, $0.id) })
+        unsent.removeAll { keys.contains($0.key) }
+        saveState()
+        await load(force: true)
+    }
+
     // MARK: Listening sessions
 
     func startSession(item: String, episode: String?) async throws -> ABSSession {

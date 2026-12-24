@@ -311,8 +311,9 @@ enum StoryPage: Hashable {
         case .countdown: 2.2
         case .topSong, .releaseYear, .month: 8
         case .erasIntro: 4.5
+        case .eras: 5
         case .listener: 10
-        case .topSongs, .albums, .artists, .genres, .eras, .summary: nil
+        case .topSongs, .albums, .artists, .genres, .summary: nil
         }
     }
 
@@ -728,7 +729,7 @@ struct StoryCard: View {
         VStack(spacing: 18) {
             Spacer()
             big(Text("Time for a trip through time"), 34).appear(0.1, animate)
-            line(Text("Your most played song from every year your music came out.")).appear(0.8, animate)
+            line(Text("The years most of your music came from, and your top song from each.")).appear(0.8, animate)
             Spacer()
         }
     }
@@ -1555,6 +1556,22 @@ enum DemoYear {
 enum StorySeason {
     static let onKey = "storySeasonOn", fromKey = "storySeasonFrom", toKey = "storySeasonTo"
 
+    static let atKey = "storySeasonAt"
+
+    /// When it was last changed, in seconds: compared with the paired computers, the newer setting counts.
+    /// Set before there was a time for it: older than any other change, but newer than never touched.
+    static var changedAt: Int {
+        UserDefaults.standard.object(forKey: atKey) as? Int ?? (isOn && from == 12 && to == 1 ? 0 : 1)
+    }
+    static func changed() { UserDefaults.standard.set(max(Int(Date().timeIntervalSince1970), changedAt + 1), forKey: atKey) }
+    static var row: [Any] { [changedAt, isOn, from, to] }
+    static func take(at: Int, on: Bool, from: Int, to: Int) -> Bool {
+        guard at > changedAt, Double(at) < Date().timeIntervalSince1970 + 86400, 1...12 ~= from, 1...12 ~= to else { return false }
+        let d = UserDefaults.standard
+        d.set(on, forKey: onKey); d.set(from, forKey: fromKey); d.set(to, forKey: toKey); d.set(at, forKey: atKey)
+        return true
+    }
+
     static var isOn: Bool { UserDefaults.standard.object(forKey: onKey) as? Bool ?? true }
     static var from: Int { UserDefaults.standard.object(forKey: fromKey) as? Int ?? 12 }
     static var to: Int { UserDefaults.standard.object(forKey: toKey) as? Int ?? 1 }
@@ -1572,6 +1589,7 @@ enum StorySeason {
 
 /// Settings > Year in music: whether and when Home shows the story tile.
 struct StorySeasonSettings: View {
+    @Environment(AppModel.self) private var app
     @AppStorage(StorySeason.onKey) private var on = true
     @AppStorage(StorySeason.fromKey) private var from = 12
     @AppStorage(StorySeason.toKey) private var to = 1
@@ -1579,10 +1597,10 @@ struct StorySeasonSettings: View {
     var body: some View {
         List {
             Section {
-                Toggle("Show on Home", isOn: $on)
+                Toggle("Show on Home", isOn: mine($on))
                 if on {
-                    Picker("From", selection: $from) { months }
-                    Picker("Until", selection: $to) { months }
+                    Picker("From", selection: mine($from)) { months }
+                    Picker("Until", selection: mine($to)) { months }
                 }
             } footer: {
                 Text("Home shows your year as a story in these months. From January to June that is the year before. Your year in music is always in your profile menu.")
@@ -1590,6 +1608,11 @@ struct StorySeasonSettings: View {
         }
         .navigationTitle("Year in music")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Changed here by hand (not taken over from a computer): remembers when, and passes it on.
+    private func mine<T>(_ value: Binding<T>) -> Binding<T> {
+        Binding { value.wrappedValue } set: { value.wrappedValue = $0; StorySeason.changed(); app.tv.syncYear() }
     }
 
     private var months: some View {

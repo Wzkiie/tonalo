@@ -78,7 +78,7 @@ struct BookCard: View {
         NavigationLink(value: Route.audiobook(item.id)) {
             VStack(alignment: .leading, spacing: 6) {
                 BookCover(itemId: item.id)
-                let finished = app.books.isFinished(item.id)
+                let finished = app.books.progress(of: item)?.isFinished == true // of the episode, if the card shows one
                 if !finished, let p = app.books.progress(of: item)?.progress, p > 0 { BookProgressBar(value: p) }
                 Text(item.recentEpisode?.title ?? item.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                     .foregroundStyle(finished ? Color.subtle : Color.white)
@@ -177,7 +177,15 @@ struct BookItemMenu: View {
 
     var body: some View {
         let finished = app.books.isFinished(item.id)
-        if !item.isPodcast {
+        if let episode = item.recentEpisode {
+            EpisodeMenu(item: item, episode: episode)
+        } else if item.isPodcast {
+            // One level down, so that nobody marks a whole podcast by accident
+            Menu {
+                Button { app.markAllEpisodes(item, true) } label: { Label("Mark as finished", systemImage: "checkmark.circle") }
+                Button { app.markAllEpisodes(item, false) } label: { Label("Mark as not finished", systemImage: "arrow.uturn.backward.circle") }
+            } label: { Label("All episodes", systemImage: "checkmark.circle") }
+        } else {
             Button { app.bookPlayer.play(item) } label: {
                 let started = (app.books.progress(of: item)?.progress ?? 0) > 0 && !finished
                 Label(started ? "Continue" : "Play", systemImage: "play.fill")
@@ -188,6 +196,24 @@ struct BookItemMenu: View {
         }
         Button { app.books.toggleFavorite(item) } label: {
             app.books.isFavorite(item.id) ? Label("Remove from favorites", systemImage: "heart.slash") : Label("Add to favorites", systemImage: "heart")
+        }
+    }
+}
+
+/// Long press on an episode, in its podcast or on a shelf.
+struct EpisodeMenu: View {
+    @Environment(AppModel.self) private var app
+    let item: ABSItem
+    let episode: ABSEpisode
+
+    var body: some View {
+        let p = app.books.progress(of: item, episode: episode)
+        let finished = p?.isFinished == true
+        Button { app.bookPlayer.play(item, episode: episode) } label: {
+            Label((p?.progress ?? 0) > 0 && !finished ? "Continue" : "Play", systemImage: "play.fill")
+        }
+        Button { app.markFinished(item, episode: episode, !finished) } label: {
+            finished ? Label("Mark as not finished", systemImage: "arrow.uturn.backward.circle") : Label("Mark as finished", systemImage: "checkmark.circle")
         }
     }
 }
@@ -437,6 +463,8 @@ struct AudiobookView: View {
                     .buttonStyle(.plain)
                     BookDownloadButton(item: item, episode: e, size: 24)
                 }
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10).inset(by: -8)) // or its corners cut the text
+                .contextMenu { EpisodeMenu(item: item, episode: e) }
             }
         }
     }
@@ -1385,13 +1413,24 @@ struct AudiobookshelfSettingsView: View {
 extension AppModel {
     /// Finished or not, from a menu. The book that is playing stops first, or its next position report
     /// would mark it unfinished again.
-    func markFinished(_ item: ABSItem, _ finished: Bool) {
-        let playing = finished && bookPlayer.item?.id == item.id
+    func markFinished(_ item: ABSItem, episode: ABSEpisode? = nil, _ finished: Bool) {
+        let playing = finished && bookPlayer.item?.id == item.id && (episode == nil || bookPlayer.episode?.id == episode?.id)
         if playing { bookPlayer.close() }
         Task {
             // Its last position goes to the server on closing: the mark has to come after it
             if playing { try? await Task.sleep(for: .seconds(1.5)) }
-            do { try await books.setFinished(item, episode: nil, finished: finished) }
+            do { try await books.setFinished(item, episode: episode, finished: finished) }
+            catch { if let text = error.userMessage { notify(text) } }
+        }
+    }
+
+    /// Every episode of a podcast at once.
+    func markAllEpisodes(_ item: ABSItem, _ finished: Bool) {
+        let playing = finished && bookPlayer.item?.id == item.id
+        if playing { bookPlayer.close() }
+        Task {
+            if playing { try? await Task.sleep(for: .seconds(1.5)) }
+            do { try await books.setAllFinished(item, finished: finished) }
             catch { if let text = error.userMessage { notify(text) } }
         }
     }

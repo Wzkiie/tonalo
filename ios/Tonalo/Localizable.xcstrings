@@ -210,6 +210,26 @@
         }
       }
     },
+    "A shorter trip through the years" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine kürzere Zeitreise"
+          }
+        }
+      }
+    },
+    "A title on the Home tiles that needs more than two lines now scrolls." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Titel auf den Kacheln der Startseite, der nicht in zwei Zeilen passt, läuft jetzt durch."
+          }
+        }
+      }
+    },
     "Add another account" : {
       "localizations" : {
         "de" : {
@@ -236,6 +256,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alben und Playlists können als Nächstes kommen oder ans Ende der Warteschlange. Unter Darstellung legst du fest, was ein Wischen nach rechts macht."
+          }
+        }
+      }
+    },
+    "All episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Folgen"
           }
         }
       }
@@ -596,6 +626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus den Wiedergabezahlen deines Servers, auch von anderen Geräten."
+          }
+        }
+      }
+    },
+    "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte eine Folge gedrückt, um sie als beendet oder nicht beendet zu markieren. Bei einem Podcast geht das für alle Folgen auf einmal."
           }
         }
       }
@@ -1090,6 +1130,16 @@
         }
       }
     },
+    "Long names glide along" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lange Namen laufen durch"
+          }
+        }
+      }
+    },
     "Long song names scroll in the player, the shuffle button lights up while shuffle is on, and the search keeps your last 20 searches." : {
       "localizations" : {
         "de" : {
@@ -1376,6 +1426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Playlist erstellt"
+          }
+        }
+      }
+    },
+    "Podcasts at a press" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasts per Gedrückthalten"
           }
         }
       }
@@ -2526,6 +2586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Top-Songs %@"
+          }
+        }
+      }
+    },
+    "Your year as a story now shows the ten release years you listened to most, and moves on by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Jahr als Story zeigt jetzt die zehn Erscheinungsjahre, aus denen du am meisten gehört hast, und läuft von selbst weiter."
           }
         }
       }
@@ -7701,12 +7771,12 @@
         }
       }
     },
-    "Your most played song from every year your music came out." : {
+    "The years most of your music came from, and your top song from each." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein meistgehörter Song aus jedem Jahr, aus dem deine Musik stammt."
+            "value" : "Aus diesen Jahren kommt deine Musik am häufigsten, und das ist dein Top-Song aus jedem."
           }
         }
       }

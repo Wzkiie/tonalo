@@ -249,6 +249,14 @@ http.createServer((req, res) => {
       const p = progress.get(x[2] ? x[1] + '/' + x[2] : x[1]);
       return p ? json(200, p) : json(404, 'Not found');
     }
+    if (path === '/api/me/progress/batch/update' && req.method === 'PATCH') {
+      for (const e of body) {
+        const old = progress.get(e.libraryItemId + '/' + e.episodeId) || { currentTime: 0, duration: 1 };
+        save(e.libraryItemId, e.episodeId, old.currentTime, old.duration, e.isFinished);
+      }
+      console.log('PROGRESS batch', body.map((e) => e.episodeId + '=' + e.isFinished).join(' '));
+      return json(200, {});
+    }
     if ((x = m(/^\/api\/me\/progress\/([^/]+)(?:\/([^/]+))?$/)) && req.method === 'PATCH') {
       const key = x[2] ? x[1] + '/' + x[2] : x[1];
       const old = progress.get(key) || { currentTime: 0, duration: 1 };

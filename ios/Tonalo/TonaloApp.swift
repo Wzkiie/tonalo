@@ -294,7 +294,7 @@ struct RootView: View {
 
     @ViewBuilder private func root(_ i: Int) -> some View {
         switch i {
-        case 0: HomeView(reselected: reselected[0])
+        case 0: HomeView(reselected: reselected[0], visible: tab == 0 && paths[0].isEmpty)
         case 1: SearchView(reselected: reselected[1])
         default: LibraryView(reselected: reselected[2])
         }

@@ -807,6 +807,17 @@ final class TVLink {
         var probe: String?
         var listens: [Row]?
         var songs: [String: [Field]]?
+        /// In which months its home page shows the year; computers only.
+        var season: Season?
+
+        /// [changed at, on, from, to]
+        struct Season: Decodable {
+            let at: Int, on: Bool, from: Int, to: Int
+            init(from decoder: Decoder) throws {
+                var c = try decoder.unkeyedContainer()
+                at = try c.decode(Int.self); on = try c.decode(Bool.self); from = try c.decode(Int.self); to = try c.decode(Int.self)
+            }
+        }
 
         struct Row: Decodable {
             let id: String, second: Int
@@ -838,6 +849,11 @@ final class TVLink {
         let oldest = Int(ListenLog.oldest.timeIntervalSince1970), first = oldest / 86400 + 1
         let question: [String: Any] = ["op": "days", "from": first]
         guard var theirs = await askYear(question, device, pairing), await sameServer(theirs, device.id), app?.currentId == account else { return 0 }
+        // The months in which Home shows the year: the newer setting counts on both
+        if let there = theirs.season {
+            if StorySeason.take(at: there.at, on: there.on, from: there.from, to: there.to) { yearAgain = true } // on to the other computers
+            else if StorySeason.changedAt > there.at { _ = await askYear(["op": "put", "season": StorySeason.row], device, pairing) }
+        }
         // Cleared on one of the two: cleared on both, before anything is compared
         let cleared = ListenLog.cleared(account)
         if let there = theirs.cleared, there > cleared { ListenLog.clear(account, upTo: there) }

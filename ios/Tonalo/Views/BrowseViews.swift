@@ -6,6 +6,10 @@ struct HomeView: View {
     @Environment(AppModel.self) private var app
     /// Goes up each time the open tab is tapped again.
     var reselected = 0
+    /// This tab is in front and shows its first page.
+    var visible = true
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var gridOnScreen = true
     @State private var filter = Filter.all
     @State private var sections: [HomeSection] = []
     /// The year's story, offered in December and January.
@@ -130,9 +134,10 @@ struct HomeView: View {
         return VStack(spacing: 8) {
             if app.player.dj.ready { DJHomeTile() }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(items.prefix(8)) { QuickTile(item: $0) }
+                ForEach(items.prefix(8)) { QuickTile(item: $0, running: visible && gridOnScreen && scenePhase == .active) }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 0 } action: { gridOnScreen = $0 }
         .padding(.horizontal, 16)
     }
 
@@ -267,6 +272,8 @@ enum QuickItem: Identifiable {
 struct QuickTile: View {
     @Environment(AppModel.self) private var app
     let item: QuickItem
+    /// Off while the tile can't be seen: a title gliding along stands still and costs nothing
+    var running = true
 
     /// This is what plays (or is paused) right now: its tile shows it.
     private var current: Bool {
@@ -283,9 +290,15 @@ struct QuickTile: View {
         NavigationLink(value: route) {
             HStack(spacing: 8) {
                 art.frame(width: 56, height: 56).clipped()
-                Text(title).font(.system(size: 13, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading)
-                    .foregroundStyle(current ? Color.accent : .primary)
-                Spacer(minLength: 4)
+                // Two lines if that is enough, otherwise one that glides along
+                ViewThatFits(in: .vertical) {
+                    Text(title).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.leading)
+                        .foregroundStyle(current ? Color.accent : .primary)
+                    MarqueeText(text: title, font: .system(size: 13, weight: .bold), color: current ? Color.accent : .primary, running: running)
+                }
+                .frame(maxHeight: 36) // two lines, not three
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 8)
             }
             .frame(height: 56)
             .background(current ? Color.accent.opacity(0.22) : Color.elevated)

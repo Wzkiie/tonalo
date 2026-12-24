@@ -330,7 +330,10 @@ struct YearReview {
         medianReleaseYear = released.isEmpty ? nil : released[released.count / 2]
         topDecade = Dictionary(grouping: released) { $0 / 10 * 10 }
             .max { $0.value.count != $1.value.count ? $0.value.count < $1.value.count : $0.key < $1.key }?.key
+        // Only the ten years with the most listens (of two alike the newer one), shown from old to new
         eras = Dictionary(grouping: dated, by: \.0)
+            .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key > $1.key }
+            .prefix(10)
             .map { y, ls in
                 let song = favorite(ls.map(\.1))
                 return Era(year: y, song: song, plays: ls.filter { $0.1.song.id == song.id }.count)

@@ -211,8 +211,8 @@ final class AppModel {
                 }
             }
         }
-        // Test hook: -demoPairDJ <url> pairs with the first computer found (the url answers with the code its screen shows)
-        // and shares a DJ set up against tools/dj_mock.js with it – the whole way a key would take, without one.
+        // Test hook: -demoPairDJ <url> pairs with the first computer found (the url answers with the code its screen shows;
+        // -demoPairId picks one of several) and shares a DJ set up against tools/dj_mock.js with it – the whole way a key would take, without one.
         if let helper = arg("-demoPairDJ"), let url = URL(string: helper) {
             let dj = player.dj
             dj.provider = .ollama
@@ -223,7 +223,7 @@ final class AppModel {
             Task {
                 for _ in 0..<30 {
                     try? await Task.sleep(for: .seconds(1))
-                    guard let pc = tv.devices.first(where: { $0.isPC }) else { continue }
+                    guard let pc = tv.devices.first(where: { $0.isPC && (arg("-demoPairId") ?? $0.id) == $0.id }) else { continue }
                     if tv.pairing(for: pc) == nil {
                         let started = await tv.startPairing(pc, guest: false)
                         try? await Task.sleep(for: .seconds(1.5))
