@@ -170,7 +170,8 @@ function setupStreamDeck(getWin, fromUs, ipcMain) {
   function pluginStatus() {
     const target = pluginTarget();
     const src = pluginSource();
-    if (!target || !fs.existsSync(target) || !fs.existsSync(path.join(src, 'plugin.js'))) return { available: false, installed: false, current: false };
+    // A development run must not change the plugin of the installed app
+    if (!app.isPackaged || !target || !fs.existsSync(target) || !fs.existsSync(path.join(src, 'plugin.js'))) return { available: false, installed: false, current: false };
     const have = fingerprint(path.join(target, PLUGIN));
     return { available: true, installed: !!have, current: !!have && have === fingerprint(src) };
   }

@@ -928,6 +928,18 @@ var Views = (function () {
 
     el.appendChild(h('div.settings-section', { text: T('Anzeige') }));
     if (!U.desktop) el.appendChild(option(T('Bildschirmschoner'), T('Schützt das OLED-Panel vor Einbrennen'), [[0, T('Aus')], [1, T('{n} Min.', { n: 1 })], [3, T('{n} Min.', { n: 3 })], [5, T('{n} Min.', { n: 5 })], [10, T('{n} Min.', { n: 10 })]], 'screensaver'));
+    var dots = h('div.swatches.nav-container');
+    ACCENTS.forEach(function (a, i) {
+      var on = App.settings().accent ? App.settings().accent === a[0] : !i;
+      var dot = h('button.swatch.focusable' + (on ? '.active' : ''), { title: T(a[1]), onclick: function () {
+        App.setSetting('accent', a[0]);
+        U.$$('.swatch', dots).forEach(function (x) { x.classList.toggle('active', x === dot); });
+      } });
+      dot.style.backgroundColor = a[0];
+      dot.setAttribute('aria-label', T(a[1]));
+      dots.appendChild(dot);
+    });
+    el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Farbe') })), dots));
     el.appendChild(option(T('Startansicht'), null, [['home', T('Start')], ['nowplaying', T('Läuft gerade')], ['albums', T('Alben')]], 'startView'));
 
     var langBtn = UI.button(I18N.choice() === 'auto' ? T('Automatisch ({lang})', { lang: I18N.languages[I18N.lang()] }) : I18N.languages[I18N.lang()], function () {
@@ -1044,9 +1056,6 @@ var Views = (function () {
       el.appendChild(h('div.settings-actions.nav-container', null,
         UI.button(T('Dein Musikjahr ansehen'), function () { YearLog.open(); }, 'primary', 'play')));
       el.appendChild(YearStory.monthsSetting());
-      el.appendChild(Desktop.streamDeckSetting());
-      el.appendChild(h('div.settings-section', { text: T('Tastatur') }));
-      el.appendChild(Handling.table());
     } else {
       el.appendChild(h('div.settings-section', { text: T('Fernbedienung') }));
       el.appendChild(h('div.keys', { html:
@@ -1055,7 +1064,8 @@ var Views = (function () {
     }
     if (U.desktop) {
       el.appendChild(Desktop.windowSetting());
-      el.appendChild(h('div.settings-section', { text: T('Info') }));
+      el.appendChild(h('div.settings-sub', { text: T('Tastatur') }));
+      el.appendChild(Handling.table());
       el.appendChild(Desktop.updateSetting());
     }
     el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + shortVersion(APP_VERSION) }));

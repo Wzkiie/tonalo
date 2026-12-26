@@ -52,8 +52,10 @@ var Player = (function () {
   function levelFor(s) {
     var g = 1, mode = settings().leveling, rg = s && s.replayGain;
     if (!station && rg && mode && mode !== 'off') {
-      var album = mode === 'album' && rg.albumGain != null;
-      var gain = album ? rg.albumGain : rg.trackGain, peak = album ? rg.albumPeak : rg.trackPeak;
+      // Like the iPhone: a missing value falls back to the other one (an album gain of 0 counts as missing)
+      var album = mode === 'album';
+      var gain = album ? (rg.albumGain || rg.trackGain) : (rg.trackGain != null ? rg.trackGain : rg.albumGain);
+      var peak = album ? (rg.albumPeak != null ? rg.albumPeak : rg.trackPeak) : (rg.trackPeak != null ? rg.trackPeak : rg.albumPeak);
       if (gain != null) { g = Math.pow(10, gain / 20); if (peak) g = Math.min(g, 1 / peak); }
     }
     return g;
@@ -275,7 +277,7 @@ var Player = (function () {
     var cur = current();
     if (cur && radioOn()) Radio.listened(cur);
     if (cur && djPlays()) DJ.listened(cur, true);
-    var from = audio, fromIndex = index, fromVol = from.volume, t0 = Date.now(), started = false;
+    var from = audio, fromIndex = index, old = levelFor(cur), t0 = Date.now(), started = false;
     audio = players[from === players[0] ? 1 : 0];
     index = ni;
     xfIn = 0;
@@ -292,7 +294,7 @@ var Player = (function () {
         if (!started && Date.now() - t0 > (fellBack() ? 12000 : 4000)) { giveUp(); return; }
         xfIn = started ? t : 0;
         applyVolume();
-        from.volume = Math.max(0, fromVol * (1 - t));
+        from.volume = Math.max(0, Math.min(1, old * fade * master * (1 - t))); // follows the slider while it fades
         if (t >= 1 && started) stopFade();
       }, 100)
     };
@@ -301,7 +303,7 @@ var Player = (function () {
       clearInterval(mine.timer); xf = null; xfIn = 1; xfBroken = true;
       clear(audio);
       audio = from; index = fromIndex;
-      from.volume = fromVol;
+      applyVolume();
       emit('track', current()); emit('queue', queue); emit('state');
       console.warn('Überblenden geht hier nicht – normaler Songwechsel');
     }

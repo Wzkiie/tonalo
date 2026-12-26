@@ -11,6 +11,7 @@
   --dim: #6a6a6a;
   --accent: #5b9dff;
   --accent-hi: #85b6ff;
+  --accent-soft: rgba(91,157,255,.22);
   --ring: #fff;
   --sidebar: 320px;
   --mini: 128px;
@@ -408,7 +409,13 @@ html.desktop .card-pin, .card.focused .card-pin, .card-pin.on { display: flex; }
 
 /* Warteschlange: Song verschieben */
 .move-hint { margin: 0 0 14px; font-size: 22px; color: var(--accent); font-weight: 700; }
-.track.moving, .track.moving.focused { background: rgba(91,157,255,.22); box-shadow: inset 0 0 0 3px var(--accent); }
+.track.moving, .track.moving.focused { background: var(--accent-soft); box-shadow: inset 0 0 0 3px var(--accent); }
+
+/* Accent colour */
+.swatches { display: flex; flex: none; }
+.swatch { width: 46px; height: 46px; margin-left: 16px; border-radius: 50%; border: 4px solid transparent; background-clip: padding-box; }
+.swatch.active { border-color: #fff; }
+.swatch.focused { transform: scale(1.2); }
 
 /* Texteingabe im Fenster */
 .modal-input { width: 100%; height: 72px; margin: 8px 0 10px; padding: 0 20px; border-radius: 6px; background: #fff; color: #000; font-size: 26px; }

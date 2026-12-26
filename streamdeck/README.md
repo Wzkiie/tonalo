@@ -7,7 +7,7 @@ DJ, Random mix, Your radio, Shuffle / Smart Shuffle, Next, Previous, and a Volum
 
 ## Install
 
-1. Tonalo needs no switch: its side is always ready (on this computer only, with a key). If the Stream Deck software is installed, Tonalo asks once whether to copy the plugin there; say yes, restart the Stream Deck software once, and skip to step 3. (The same offer is a button under Settings → Stream Deck whenever the plugin is missing or older than the one in the app.)
+1. Tonalo needs no switch: if the Stream Deck software is installed, Tonalo copies the plugin there by itself and keeps it up to date. Restart the Stream Deck software once, then skip to step 3.
 2. Or do it by hand: copy the folder `com.tonalo.sdPlugin` into the Stream Deck plugin folder, then restart the Stream Deck app:
    - Windows: `%APPDATA%\Elgato\StreamDeck\Plugins\`
    - Mac: `~/Library/Application Support/com.elgato.StreamDeck/Plugins/`

@@ -191,29 +191,15 @@ var Desktop = (function () {
     ['track', 'state', 'volume', 'mode'].forEach(function (evt) { Player.on(evt, sdState); });
     ['track', 'state'].forEach(function (evt) { Book.on(evt, sdState); });
   }
-  // Der Kanal fürs Plugin läuft immer. Hier nur: ist das Stream Deck da, und ist das Plugin installiert?
-  function pluginAsk(st, remember) {
-    if (UI.modalOpen()) return;
-    UI.modal(null, [
-      { icon: 'play', label: T('Jetzt installieren'), action: pluginInstall },
-      { icon: 'close', label: remember ? T('Nicht mehr fragen') : T('Später'), action: function () { if (remember) U.store.set('sdAsked', 'never'); } }
-    ], { head: { title: st.installed ? T('Plugin aktualisieren') : T('Stream Deck gefunden'), sub: T('Tonalo kopiert das Plugin in den Ordner der Stream-Deck-Software. Danach startest du diese einmal neu.') } });
-  }
-  function pluginInstall() {
-    N.streamDeck.pluginInstall().then(function (ok) {
-      U.toast(ok ? T('Plugin installiert. Starte die Stream-Deck-Software neu.') : T('Das Plugin konnte nicht kopiert werden.'), ok ? 8000 : 5000);
-      U.store.set('sdAsked', 'never');
-    });
-  }
-  // Einmal fragen, wenn das Stream Deck da ist und das Plugin fehlt oder älter ist (nach "Nicht mehr fragen" nie wieder)
+  // With a Stream Deck on this computer the plugin is installed and kept up to date without asking. Its software
+  // only loads it after a restart, so say that once. A failed copy (folder in use) is tried again at the next start.
   function pluginOffer() {
-    if (!N.streamDeck || U.store.get('sdAsked') === 'never') return;
+    if (!N.streamDeck) return;
     N.streamDeck.pluginStatus().then(function (st) {
       if (!st.available || st.current) return;
-      var tag = st.installed ? 'update:' + APP_VERSION : 'install';
-      if (U.store.get('sdAsked') === tag) return;
-      U.store.set('sdAsked', tag);
-      pluginAsk(st, true);
+      N.streamDeck.pluginInstall().then(function (ok) {
+        if (ok) U.toast(T('Plugin installiert. Starte die Stream-Deck-Software neu.'), 8000);
+      });
     });
   }
   // Closing the window and starting with the computer: known and done by the main process
@@ -231,24 +217,6 @@ var Desktop = (function () {
       row(keep, T('Beim Schließen weiterlaufen'), T(Handling.mac ? 'Die Musik spielt weiter, und dein iPhone erreicht Tonalo noch. Über das Symbol im Dock öffnest du das Fenster wieder.' : 'Die Musik spielt weiter, und dein iPhone erreicht Tonalo noch. Über das Symbol neben der Uhr öffnest du das Fenster wieder.'), o.keep, 'keep');
       if (o.login === null) login.remove(); else row(login, T('Mit Windows starten'), T('Tonalo öffnet sich, wenn du dich anmeldest.'), o.login, 'login');
     });
-    return frag;
-  }
-
-  function streamDeckSetting() {
-    var actions = h('div.settings-actions.nav-container'), label = h('div.setting-label');
-    function fill() {
-      N.streamDeck.pluginStatus().then(function (st) {
-        actions.innerHTML = '';
-        label.textContent = !st.available ? T('Stream Deck nicht gefunden') : st.current ? T('Plugin ist installiert') : st.installed ? T('Plugin ist veraltet') : T('Plugin nicht installiert');
-        if (st.available && !st.current) actions.appendChild(UI.button(st.installed ? T('Plugin aktualisieren') : T('Plugin installieren'), function () { pluginAsk(st, false); }, 'outline', 'play'));
-      });
-    }
-    fill();
-    var frag = document.createDocumentFragment();
-    frag.appendChild(h('div.settings-section', { text: 'Stream Deck' }));
-    frag.appendChild(h('div.setting', null, h('div', null, label,
-      h('div.setting-desc', { text: T('Das Plugin für das Stream Deck kann Play/Pause, Herz, DJ und Mix auslösen und sieht, was läuft. Es spricht nur mit Tonalo auf diesem PC, mit Schlüssel.') }))));
-    frag.appendChild(actions);
     return frag;
   }
 
@@ -480,7 +448,7 @@ var Desktop = (function () {
 
   function updateSetting() {
     var frag = document.createDocumentFragment();
-    frag.appendChild(h('div.settings-section', { text: T('Updates') }));
+    frag.appendChild(h('div.settings-sub', { text: T('Updates') }));
     settingRow = h('div.setting', null,
       h('div', null, h('div.setting-label'), h('div.setting-desc', { text: T('Updates kommen direkt von GitHub und werden in der App installiert.') })),
       h('div.nav-container'));
@@ -824,5 +792,5 @@ var Desktop = (function () {
     // Auch die Adressen von Audiobookshelf: ihre Header bleiben, solange das Konto da ist
     keepHeaders: function (list) { var urls = []; list.forEach(function (a) { urls.push(a.url); if (a.alt) urls.push(a.alt); if (a.abs && a.abs.url) urls.push(a.abs.url); }); N.headers.keepOnly(urls); },
     headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, firewallSetting: firewallSetting, checkRoute: checkRoute,
-    updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
+    updateSetting: updateSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
 })();

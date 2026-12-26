@@ -1,5 +1,15 @@
 /* Hilfsfunktionen. Zielplattform: webOS 5 (Chromium 68) -> kein ?. / ?? / Array.flat */
-var APP_VERSION = '26.4.1'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+var APP_VERSION = '26.4.2'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+// The accent colours of the iPhone app; the lighter shade is for hover and focus
+var ACCENTS = [['#5b9dff', 'Blau'], ['#9b7bff', 'Lila'], ['#ff6fb5', 'Pink'], ['#ff5a5f', 'Rot'], ['#ff9f43', 'Orange'], ['#ffd24a', 'Gelb'], ['#3ddc97', 'Grün'], ['#2ec4c9', 'Türkis']];
+function applyAccent(hex) {
+  if (!ACCENTS.some(function (a) { return a[0] === hex; })) hex = ACCENTS[0][0];
+  var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); });
+  var style = document.documentElement.style;
+  style.setProperty('--accent', hex);
+  style.setProperty('--accent-hi', 'rgb(' + rgb.map(function (c) { return Math.round(c + (255 - c) * .25); }).join(',') + ')');
+  style.setProperty('--accent-soft', 'rgba(' + rgb.join(',') + ',.22)');
+}
 // Shown like on the iPhone: 26.4 for 26.4.0, but 26.4.1 stays
 function shortVersion(v) { return String(v).replace(/^(\d+\.\d+)\.0$/, '$1'); }
 var U = (function () {

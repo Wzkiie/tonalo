@@ -156,6 +156,7 @@ var App = (function () {
     showBooksNav();
     if (ABS.connected()) ABS.libraries().then(function () { Link.push(); }).catch(function () { });
     settings = Object.assign({}, DEFAULTS, U.ustore.get('settings', {}));
+    applyAccent(settings.accent);
     U.store.set('lastAccount', acc.id);
     startMain();
     API.ping().catch(function (e) {
@@ -834,7 +835,7 @@ var App = (function () {
     },
     accountCount: function () { return accounts().length; },
     settings: function () { return settings; },
-    setSetting: function (k, v) { settings[k] = v; U.ustore.set('settings', settings); touch(); }
+    setSetting: function (k, v) { if (k === 'accent') applyAccent(v); settings[k] = v; U.ustore.set('settings', settings); touch(); }
   };
 })();
 

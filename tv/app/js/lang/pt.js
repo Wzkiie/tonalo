@@ -580,5 +580,14 @@ I18N.add('pt', {
   'Freigegeben. Verbinde dein iPhone jetzt noch einmal.': 'Permitido. Liga o teu iPhone outra vez.',
   'Die Freigabe hat nicht geklappt. Dafür sind Administratorrechte nötig.': 'Não foi possível permitir. São necessários direitos de administrador.',
   'Die Windows-Firewall blockiert dein iPhone': 'A firewall do Windows bloqueia o teu iPhone',
-  'Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.': 'Sem isto não aparece nenhum código ao ligar. Só o Tonalo é permitido, apenas em redes privadas. O Windows vai pedir direitos de administrador.'
+  'Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.': 'Sem isto não aparece nenhum código ao ligar. Só o Tonalo é permitido, apenas em redes privadas. O Windows vai pedir direitos de administrador.',
+  'Farbe': 'Cor',
+  'Blau': 'Azul',
+  'Lila': 'Roxo',
+  'Pink': 'Rosa',
+  'Rot': 'Vermelho',
+  'Orange': 'Laranja',
+  'Gelb': 'Amarelo',
+  'Grün': 'Verde',
+  'Türkis': 'Turquesa'
 });
