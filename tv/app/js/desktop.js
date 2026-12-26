@@ -727,6 +727,30 @@ var Desktop = (function () {
   }
 
   // Die Zeile in den Einstellungen: die zweite Adresse und welche der beiden gerade benutzt wird
+  // Windows: a firewall that blocks the iPhone gives no sign on the phone, so say it here and offer to fix it
+  function firewallSetting() {
+    var box = h('div');
+    function fill() {
+      if (!N.firewall) return;
+      N.firewall.status().then(function (st) {
+        box.innerHTML = '';
+        if (!st.blocked) return;
+        var btn = UI.button(T('Freigeben'), function () {
+          btn.disabled = true;
+          N.firewall.allow().then(function (ok) {
+            U.toast(ok ? T('Freigegeben. Verbinde dein iPhone jetzt noch einmal.') : T('Die Freigabe hat nicht geklappt. Dafür sind Administratorrechte nötig.'), 7000);
+            fill();
+          });
+        }, 'primary', 'check');
+        box.appendChild(h('div.setting', null, h('div', null,
+          h('div.setting-label', { text: T('Die Windows-Firewall blockiert dein iPhone') }),
+          h('div.setting-desc', { text: T('Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.') }))));
+        box.appendChild(h('div.settings-actions.nav-container', null, btn));
+      });
+    }
+    fill();
+    return box;
+  }
   function altSetting(changed) {
     var desc = h('div.setting-desc');
     function paint() {
@@ -799,6 +823,6 @@ var Desktop = (function () {
     dropHeaders: function () { N.headers.discard(); },
     // Auch die Adressen von Audiobookshelf: ihre Header bleiben, solange das Konto da ist
     keepHeaders: function (list) { var urls = []; list.forEach(function (a) { urls.push(a.url); if (a.alt) urls.push(a.alt); if (a.abs && a.abs.url) urls.push(a.abs.url); }); N.headers.keepOnly(urls); },
-    headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, checkRoute: checkRoute,
+    headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, firewallSetting: firewallSetting, checkRoute: checkRoute,
     updateSetting: updateSetting, streamDeckSetting: streamDeckSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
 })();

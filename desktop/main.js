@@ -311,6 +311,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     transport = require('./transport.js').setupTransport(() => win, fromUs, ipcMain);
     require('./streamdeck.js').setupStreamDeck(() => win, fromUs, ipcMain);
+    require('./firewall.js').setupFirewall(app, fromUs, ipcMain);
     setupUpdater();
   });
   app.on('before-quit', () => { quitting = true; });

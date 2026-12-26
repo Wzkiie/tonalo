@@ -575,5 +575,10 @@ I18N.add('nl', {
   'Ansehen': 'Bekijken',
   'Ausblenden': 'Verbergen',
   'Ausgeblendet. Dein Musikjahr findest du weiter in den Einstellungen.': 'Verborgen. Je muziekjaar blijft in de instellingen staan.',
-  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'In deze maanden toont de startpagina je jaar. Van januari tot en met juni is dat het jaar ervoor. Geldt ook op je gekoppelde iPhone.'
+  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'In deze maanden toont de startpagina je jaar. Van januari tot en met juni is dat het jaar ervoor. Geldt ook op je gekoppelde iPhone.',
+  'Freigeben': 'Toestaan',
+  'Freigegeben. Verbinde dein iPhone jetzt noch einmal.': 'Toegestaan. Verbind je iPhone nu nog een keer.',
+  'Die Freigabe hat nicht geklappt. Dafür sind Administratorrechte nötig.': 'Toestaan is niet gelukt. Hiervoor zijn beheerdersrechten nodig.',
+  'Die Windows-Firewall blockiert dein iPhone': 'De Windows-firewall blokkeert je iPhone',
+  'Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.': 'Zonder dit verschijnt er geen code bij het verbinden. Alleen Tonalo wordt toegestaan, alleen in privénetwerken. Windows vraagt hiervoor om beheerdersrechten.'
 });

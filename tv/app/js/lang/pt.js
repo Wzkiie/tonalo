@@ -575,5 +575,10 @@ I18N.add('pt', {
   'Ansehen': 'Ver',
   'Ausblenden': 'Ocultar',
   'Ausgeblendet. Dein Musikjahr findest du weiter in den Einstellungen.': 'Oculto. O teu ano em música continua nas configurações.',
-  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'O Início mostra o teu ano nestes meses. De janeiro a junho é o ano anterior. Também vale no teu iPhone emparelhado.'
+  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'O Início mostra o teu ano nestes meses. De janeiro a junho é o ano anterior. Também vale no teu iPhone emparelhado.',
+  'Freigeben': 'Permitir',
+  'Freigegeben. Verbinde dein iPhone jetzt noch einmal.': 'Permitido. Liga o teu iPhone outra vez.',
+  'Die Freigabe hat nicht geklappt. Dafür sind Administratorrechte nötig.': 'Não foi possível permitir. São necessários direitos de administrador.',
+  'Die Windows-Firewall blockiert dein iPhone': 'A firewall do Windows bloqueia o teu iPhone',
+  'Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.': 'Sem isto não aparece nenhum código ao ligar. Só o Tonalo é permitido, apenas em redes privadas. O Windows vai pedir direitos de administrador.'
 });

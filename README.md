@@ -254,6 +254,7 @@ The screenshots in this README use a made-up demo library (`tv/tools/mock_server
 
 ## Security
 
+- Windows firewall: if it would block the iPhone on a private network, the app says so in Settings. Only after you press the button and confirm the Windows admin prompt does it add a rule for Tonalo alone, for private networks and the local subnet
 - Your password is never stored. Like every Subsonic client, Tonalo keeps the salted token derived from it, and that token is sent with each request. Anyone who gets hold of it can use your server account (but not learn the password) – so use https for any server reachable from the internet.
 - iPhone: the token and custom headers live in the Keychain, only on that device. Library info and covers are kept on the device so pages open at once and offline, but never the request addresses, which carry the token. Custom headers never follow a redirect to another host, and plain http is only tried automatically for home-network addresses.
 - Windows: custom header values are encrypted on disk (Windows data protection) and stay in the app's main process, which adds them to requests for exactly that server. The screens can set them but never read them back. Over plain http they only go to home-network addresses.

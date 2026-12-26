@@ -269,6 +269,7 @@ var Shell = (function () {
     return true;
   });
 
+  var tab = ''; // the chosen section, kept while the app runs
   // Groups the flat list of views.js into sections and adds a search over them
   function settings(el) {
     var kids = [].slice.call(el.children), title = kids.shift(), groups = [], cur = null;
@@ -283,23 +284,22 @@ var Shell = (function () {
     });
     groups = groups.filter(function (g) { if (g.children.length < 2) page.removeChild(g); return g.children.length > 1; });
     page.insertBefore(h('div.settings-top', null, title, h('label.settings-find', null, UI.icon('search'), find), jumps), page.firstChild);
-    // The sections as buttons: they stay at the top and show where the page is
-    groups.forEach(function (g) {
-      jumps.appendChild(h('button.chip', { text: g.firstChild.textContent, onclick: function () {
+    // The sections are tabs: only the chosen one is on the page. A search looks through all of them.
+    var names = groups.map(function (g) { return g.firstChild.textContent; });
+    function show() {
+      var at = Math.max(0, names.indexOf(tab)), searching = !!find.value;
+      groups.forEach(function (g, i) { g.classList.toggle('off', !searching && i !== at); });
+      [].forEach.call(jumps.children, function (b, i) { b.classList.toggle('active', !searching && i === at); });
+    }
+    groups.forEach(function (g, i) {
+      jumps.appendChild(h('button.chip', { text: names[i], onclick: function () {
+        tab = names[i];
         if (find.value) { find.value = ''; find.dispatchEvent(new Event('input')); }
-        el.scrollTo({ top: g.offsetTop - jumps.parentNode.offsetHeight - 12, behavior: 'smooth' });
+        show();
+        el.scrollTop = 0;
       } }));
     });
-    function here() {
-      var y = el.scrollTop + jumps.parentNode.offsetHeight + 60, at = 0;
-      groups.forEach(function (g, i) { if (g.offsetTop <= y) at = i; });
-      if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4) at = groups.length - 1;
-      [].forEach.call(jumps.children, function (b, i) {
-        if (b.classList.toggle('active', i === at) && b.offsetLeft) jumps.scrollLeft = b.offsetLeft - jumps.clientWidth / 2 + b.offsetWidth / 2;
-      });
-    }
-    el.addEventListener('scroll', here, { passive: true });
-    setTimeout(here, 0);
+    show();
     el.appendChild(page);
     find.addEventListener('keydown', function (e) { if (e.keyCode === 13) e.preventDefault(); });
     find.addEventListener('input', function () {
@@ -310,6 +310,7 @@ var Shell = (function () {
         [].slice.call(g.children, 1).forEach(function (r) { var on = all || has(r); any = any || on; r.classList.toggle('unfound', !on); });
         g.classList.toggle('unfound', !any);
       });
+      show();
     });
   }
 

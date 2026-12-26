@@ -138,7 +138,7 @@ html.desktop .settings-find:focus-within { color: var(--fg); }
 html.desktop .settings-find .ic { width: 26px; height: 26px; margin-right: 14px; }
 html.desktop .settings-find input { flex: 1; min-width: 0; height: 100%; font-size: 22px; box-shadow: none !important; }
 html.desktop .settings-group { padding-bottom: 18px; }
-html.desktop .settings-group.unfound, html.desktop .settings-group .unfound { display: none; }
+html.desktop .settings-group.unfound, html.desktop .settings-group .unfound, html.desktop .settings-group.off { display: none; }
 html.desktop .settings-section { margin: 26px 0 8px; font-size: 29px; font-weight: 700; letter-spacing: 0; }
 html.desktop .settings-page .setting { padding: 13px 0; border: 0; }
 html.desktop .settings-page .setting > :first-child { flex: 1; min-width: 0; margin-right: 48px; }

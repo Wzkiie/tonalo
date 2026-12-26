@@ -85,7 +85,7 @@ html.desktop #main.lib-small .grip-lib, html.desktop #main.full .grip { display:
 
 /* Settings */
 html.desktop .settings-top { position: sticky; top: -32px; z-index: 5; flex-wrap: wrap; background: var(--base); margin: -32px -40px 0; padding: 32px 40px 16px; }
-html.desktop .settings-jumps { width: 100%; display: flex; gap: 10px; margin-top: 18px; overflow-x: auto; scrollbar-width: none; }
+html.desktop .settings-jumps { width: 100%; display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 html.desktop .settings-jumps .chip { flex: none; margin: 0; height: 44px; padding: 0 20px; font-size: 19px; cursor: pointer; color: var(--fg); }
 html.desktop .settings-jumps .chip:hover { background: var(--elev3, #3a3a3a); }
 html.desktop .settings-jumps .chip.active { background: #fff; color: #000; }

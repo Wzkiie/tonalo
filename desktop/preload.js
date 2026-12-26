@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('TonaloNative', {
   },
   // Für die Wahl zwischen Heimadresse und der von außen: woran man das Netz erkennt, und ob eine Adresse darin liegt
   net: { state: (host) => ipcRenderer.invoke('net-state', String(host || '')) },
+  // Windows firewall: is the iPhone blocked, and open it after the Windows admin prompt
+  firewall: { status: () => ipcRenderer.invoke('fw-status'), allow: () => ipcRenderer.invoke('fw-allow') },
   // Zustand für Taskleiste und Dock-Menü hinaus, Befehle (prev, toggle, next) von dort herein
   transport: {
     state: (s) => ipcRenderer.send('media-state', { has: !!s.has, playing: !!s.playing, title: String(s.title || ''), artist: String(s.artist || '') }),

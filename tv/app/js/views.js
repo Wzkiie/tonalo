@@ -1022,6 +1022,7 @@ var Views = (function () {
     }
 
     el.appendChild(h('div.settings-section', { text: T('iPhone') }));
+    if (U.desktop) el.appendChild(Desktop.firewallSetting());
     var phones = Link.phones();
     el.appendChild(h('div.setting', null, h('div', null,
       h('div.setting-label', { text: phones.length ? phones.map(function (p) { return p.guest ? T('{name} (Gast)', { name: p.device }) : p.device; }).join(', ') : T('Kein iPhone verbunden') }),

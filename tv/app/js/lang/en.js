@@ -575,5 +575,10 @@ I18N.add('en', {
   'Ansehen': 'Watch',
   'Ausblenden': 'Hide',
   'Ausgeblendet. Dein Musikjahr findest du weiter in den Einstellungen.': 'Hidden. Your year in music stays in the settings.',
-  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'Home shows your year in these months. From January to June that is the year before. Also applies on your paired iPhone.'
+  'In diesen Monaten zeigt die Startseite dein Jahr. Von Januar bis Juni ist es das Jahr davor. Gilt auch auf deinem gekoppelten iPhone.': 'Home shows your year in these months. From January to June that is the year before. Also applies on your paired iPhone.',
+  'Freigeben': 'Allow',
+  'Freigegeben. Verbinde dein iPhone jetzt noch einmal.': 'Allowed. Connect your iPhone once more now.',
+  'Die Freigabe hat nicht geklappt. Dafür sind Administratorrechte nötig.': 'Allowing it did not work. Administrator rights are needed for this.',
+  'Die Windows-Firewall blockiert dein iPhone': 'Windows Firewall is blocking your iPhone',
+  'Ohne Freigabe erscheint beim Verbinden kein Code. Freigegeben wird nur Tonalo, nur in privaten Netzen. Windows fragt dafür nach Administratorrechten.': 'Without this, no code appears when connecting. Only Tonalo is allowed, only on private networks. Windows will ask for administrator rights.'
 });
