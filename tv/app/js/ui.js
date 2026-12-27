@@ -252,7 +252,7 @@ var UI = (function () {
   // Schnellzugriff-Kachel (Startseite)
   function shortcut(opts) {
     var art = opts.art ? h('div.tile-art.' + opts.art.cls, null, icon(opts.art.icon)) : cover(opts.coverId, 120);
-    var el = h('button.shortcut.focusable', { onclick: opts.onClick }, art, h('span.label.ellipsis', { text: opts.label }));
+    var el = h('button.shortcut.focusable', { onclick: opts.onClick, dataset: { sub: opts.sub || '' } }, art, h('span.label.ellipsis', { text: opts.label }));
     if (opts.onOptions) el.addEventListener('options', opts.onOptions);
     return el;
   }

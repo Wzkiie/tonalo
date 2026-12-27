@@ -40,6 +40,25 @@ var TV = (function () {
   var toggle = UI.Pins.toggle;
   UI.Pins.toggle = function (p) { toggle(p); draw(); };
 
+  // ---------------- Home: name and cover of the tile the remote is on, in place of the bare greeting
+  function homeHead(el, greeting) {
+    var art = h('div.hh-art'), title = h('div.hh-title.ellipsis', { text: greeting }), line = h('div.hh-sub.ellipsis');
+    var small = h('div.hh-greeting.hidden', { text: greeting });
+    el.addEventListener('navfocus', function (e) {
+      var t = e.target, name = U.$('.label, .card-title', t), pic = U.$('.cover, .tile-art', t);
+      if (!name || !pic) return;
+      var sub = U.$('.card-sub', t);
+      title.textContent = name.textContent;
+      line.textContent = sub ? sub.textContent : t.dataset.sub || '';
+      art.innerHTML = '';
+      art.appendChild(pic.cloneNode(true));
+      small.classList.remove('hidden');
+      // Back up on the first tiles: the head belongs on the screen, too
+      if (t.classList.contains('shortcut') && !Nav.pointerActive()) el.scrollTop = 0;
+    });
+    return h('div.home-head', null, art, h('div.hh-text', null, small, title, line));
+  }
+
   // ---------------- Settings: one section at a time. Walking along the tabs already shows them, OK is not needed
   var tab = 0;
   function settings(el) {
@@ -74,7 +93,7 @@ var TV = (function () {
   }
 
   return {
-    settings: settings,
+    settings: settings, homeHead: homeHead,
     // Another account or a fresh start: never show the playlists of the one before
     start: function () { entry = null; tab = 0; playlists = []; draw(); refresh(); },
     view: function (e) {

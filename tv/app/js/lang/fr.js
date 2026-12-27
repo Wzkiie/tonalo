@@ -39,6 +39,7 @@ I18N.add('fr', {
   'Benutzername oder Passwort falsch.': 'Nom d’utilisateur ou mot de passe incorrect.',
   'Bibliothek': 'Bibliothèque',
   'Bildschirmschoner': 'Économiseur d’écran',
+  'Dunkelmodus': 'Mode sombre',
   'Bitte alle Felder ausfüllen.': 'Remplis tous les champs.',
   'Deine Lieblingsalben': 'Tes albums préférés',
   'Deine Warteschlange ist leer.': 'Ta file d’attente est vide.',

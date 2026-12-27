@@ -39,6 +39,7 @@ I18N.add('es', {
   'Benutzername oder Passwort falsch.': 'Usuario o contraseña incorrectos.',
   'Bibliothek': 'Biblioteca',
   'Bildschirmschoner': 'Salvapantallas',
+  'Dunkelmodus': 'Modo oscuro',
   'Bitte alle Felder ausfüllen.': 'Rellena todos los campos.',
   'Deine Lieblingsalben': 'Tus álbumes favoritos',
   'Deine Warteschlange ist leer.': 'Tu cola está vacía.',

@@ -40,6 +40,7 @@ I18N.add('pl', {
   'Benutzername oder Passwort falsch.': 'Nieprawidłowa nazwa użytkownika lub hasło.',
   'Bibliothek': 'Biblioteka',
   'Bildschirmschoner': 'Wygaszacz ekranu',
+  'Dunkelmodus': 'Tryb ciemny',
   'Bitte alle Felder ausfüllen.': 'Wypełnij wszystkie pola.',
   'Deine Lieblingsalben': 'Twoje ulubione albumy',
   'Deine Warteschlange ist leer.': 'Twoja kolejka jest pusta.',

@@ -39,6 +39,7 @@ I18N.add('nl', {
   'Benutzername oder Passwort falsch.': 'Gebruikersnaam of wachtwoord onjuist.',
   'Bibliothek': 'Bibliotheek',
   'Bildschirmschoner': 'Schermbeveiliging',
+  'Dunkelmodus': 'Donkere modus',
   'Bitte alle Felder ausfüllen.': 'Vul alle velden in.',
   'Deine Lieblingsalben': 'Je favoriete albums',
   'Deine Warteschlange ist leer.': 'Je wachtrij is leeg.',

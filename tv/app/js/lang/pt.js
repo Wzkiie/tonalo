@@ -39,6 +39,7 @@ I18N.add('pt', {
   'Benutzername oder Passwort falsch.': 'Usuário ou senha incorretos.',
   'Bibliothek': 'Biblioteca',
   'Bildschirmschoner': 'Proteção de tela',
+  'Dunkelmodus': 'Modo escuro',
   'Bitte alle Felder ausfüllen.': 'Preencha todos os campos.',
   'Deine Lieblingsalben': 'Seus álbuns favoritos',
   'Deine Warteschlange ist leer.': 'Sua fila está vazia.',

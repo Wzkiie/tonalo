@@ -64,7 +64,7 @@ var Views = (function () {
     async(el, Promise.all(types.map(function (t) { return API.albumList(t[1], 20).catch(function () { return []; }); })), function (lists) {
       var recent = lists[0];
       UI.heroBg(el, recent[0] ? API.cover(recent[0].coverArt || recent[0].id, 120) : null, [40, 40, 40]);
-      el.appendChild(h('h1.page-title', { text: greeting() }));
+      el.appendChild(U.desktop ? h('h1.page-title', { text: greeting() }) : TV.homeHead(el, greeting()));
       if (U.desktop) el.appendChild(YearStory.banner());
       var tiles = [
         UI.shortcut({ art: { cls: 'liked', icon: 'heartFill' }, label: T('Favoriten'), onClick: function () { App.go('starred'); } }),
@@ -78,9 +78,9 @@ var Views = (function () {
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });
       }, onOptions: function () { Menus.dj(); } }));
       var cur = Player.current();
-      if (cur) tiles.push(UI.shortcut({ coverId: cur.coverArt || cur.albumId, label: T('Weiterhören: {title}', { title: cur.title }), onClick: function () { Player.play(); App.go('nowplaying'); } }));
+      if (cur) tiles.push(UI.shortcut({ coverId: cur.coverArt || cur.albumId, label: T('Weiterhören: {title}', { title: cur.title }), sub: cur.artist, onClick: function () { Player.play(); App.go('nowplaying'); } }));
       recent.slice(0, 8 - tiles.length - (ABS.connected() ? 1 : 0)).forEach(function (a) {
-        tiles.push(UI.shortcut({ coverId: a.coverArt || a.id, label: a.name, onClick: function () { App.go('album', { id: a.id }); }, onOptions: function () { Menus.album(a); } }));
+        tiles.push(UI.shortcut({ coverId: a.coverArt || a.id, label: a.name, sub: a.artist, onClick: function () { App.go('album', { id: a.id }); }, onOptions: function () { Menus.album(a); } }));
       });
       var shortcutBox = h('div.shortcuts.nav-container', null, tiles);
       el.appendChild(shortcutBox);
@@ -574,6 +574,10 @@ var Views = (function () {
     var btnSleep = UI.iconBtn('moon', sleepMenu, T('Sleep-Timer'));
     var sleepLabel = h('span.np-sleep-left');
     btnSleep.appendChild(sleepLabel);
+    // TV: everything black but the title and the buttons, easy on the eyes at night and on an OLED panel
+    var btnDim = U.desktop ? null : UI.iconBtn('dim', function () { setDim(!el.classList.contains('dark')); }, T('Dunkelmodus'));
+    function setDim(on) { el.classList.toggle('dark', on); btnDim.classList.toggle('on', on); U.ustore.set('npDark', on); }
+    if (btnDim) setDim(U.ustore.get('npDark', false));
     var context = h('div.np-context');
     var live = h('span.live-badge', { text: 'LIVE' });
     var panelTitle = h('div.np-panel-title');
@@ -599,7 +603,7 @@ var Views = (function () {
         h('div.nav-container.np-progressrow', null, progress),
         h('div.np-time', null, tCur, live, tDur),
         h('div.np-controls.nav-container', null, btnShuffle, btnPrev, btnPlay, btnNext, btnRepeat,
-          h('div.np-extra', null, btnDJ, btnSleep, btnHeart, btnLyrics, btnQueue, btnMore),
+          h('div.np-extra', null, btnDJ, btnDim, btnSleep, btnHeart, btnLyrics, btnQueue, btnMore),
           U.desktop ? Desktop.volume() : null) // am PC links die Lautstärke – zuletzt, damit die Abzählung oben (.np.live) stimmt
       )
     ));

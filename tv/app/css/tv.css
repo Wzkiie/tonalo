@@ -33,3 +33,32 @@ html:not(.desktop) .nav-item.side-pl { padding: 5px 12px; font-size: 22px; font-
 
 /* Settings */
 html:not(.desktop) .settings-nav { margin: 0 0 14px; }
+
+/* Home: the tile the remote is on */
+.home-head { display: flex; align-items: center; height: 148px; margin-bottom: 26px; }
+.hh-art { flex: none; }
+.hh-art:not(:empty) { width: 148px; height: 148px; margin-right: 30px; }
+.hh-art .cover, .hh-art .tile-art { width: 148px; height: 148px; padding-top: 0; margin: 0; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+.hh-art img { opacity: 1 !important; }
+.hh-art .tile-art .ic { width: 64px; height: 64px; }
+.hh-text { flex: 1; min-width: 0; }
+.hh-greeting { font-size: 22px; font-weight: 700; color: rgba(255,255,255,.75); }
+.hh-title { font-size: 56px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.2; }
+.hh-sub { font-size: 24px; color: var(--sub); min-height: 30px; }
+
+/* The player has the whole screen */
+html:not(.desktop) #main[data-view="nowplaying"] #sidebar { display: none; }
+html:not(.desktop) #main[data-view="nowplaying"] #content { left: 0; top: 0; right: 0; bottom: 0; border-radius: 0; }
+html:not(.desktop) .np-controls .np-extra .icon-btn { width: 64px; height: 64px; margin: 0 0 0 8px; }
+
+/* Dark mode of the player */
+.np.dark { background: #000; }
+.np.dark .np-bg, .np.dark .np-right, .np.dark .np-context { display: none; }
+.np.dark .np-left { width: auto; flex: 1; margin-right: 0; flex-direction: row; align-items: flex-end; justify-content: flex-start; min-width: 0; }
+.np.dark .np-cover { width: 150px; height: 150px; margin-right: 32px; flex: none; opacity: .6; box-shadow: none; }
+.np.dark .np-titlerow { flex: 1; min-width: 0; margin: 0 0 24px; opacity: .7; }
+.np.dark .np-bottom { margin-top: 30px; }
+.np.dark .np-bar-fill, .np.dark .np-time { opacity: .6; }
+.np.dark .np-controls .icon-btn:not(.focused) { color: rgba(255,255,255,.45); }
+.np.dark .np-controls .icon-btn.on:not(.focused) { color: var(--accent); opacity: .7; }
+.np.dark .np-play { background: #8c8c8c; }

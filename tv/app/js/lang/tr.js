@@ -40,6 +40,7 @@ I18N.add('tr', {
   'Benutzername oder Passwort falsch.': 'Kullanıcı adı veya şifre yanlış.',
   'Bibliothek': 'Kitaplık',
   'Bildschirmschoner': 'Ekran koruyucu',
+  'Dunkelmodus': 'Karanlık mod',
   'Bitte alle Felder ausfüllen.': 'Lütfen tüm alanları doldur.',
   'Deine Lieblingsalben': 'Favori albümlerin',
   'Deine Warteschlange ist leer.': 'Sıran boş.',

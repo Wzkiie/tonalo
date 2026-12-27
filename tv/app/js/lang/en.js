@@ -39,6 +39,7 @@ I18N.add('en', {
   'Benutzername oder Passwort falsch.': 'Wrong username or password.',
   'Bibliothek': 'Library',
   'Bildschirmschoner': 'Screensaver',
+  'Dunkelmodus': 'Dark mode',
   'Bitte alle Felder ausfüllen.': 'Please fill in all fields.',
   'Deine Lieblingsalben': 'Your favorite albums',
   'Deine Warteschlange ist leer.': 'Your queue is empty.',

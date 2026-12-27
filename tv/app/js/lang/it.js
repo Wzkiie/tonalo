@@ -39,6 +39,7 @@ I18N.add('it', {
   'Benutzername oder Passwort falsch.': 'Nome utente o password errati.',
   'Bibliothek': 'Libreria',
   'Bildschirmschoner': 'Salvaschermo',
+  'Dunkelmodus': 'Modalità scura',
   'Bitte alle Felder ausfüllen.': 'Compila tutti i campi.',
   'Deine Lieblingsalben': 'I tuoi album preferiti',
   'Deine Warteschlange ist leer.': 'La tua coda è vuota.',
