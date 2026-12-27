@@ -172,6 +172,8 @@ struct ABSSession: Codable {
         let index: Int
         let startOffset: Double
         let duration: Double
+        /// Where the server's converted version is, see `startSession(convert:)`
+        var contentUrl: String? = nil
     }
 }
 
@@ -898,22 +900,24 @@ final class AudiobookLibrary {
         let keys = Set(changed.map { ABSProgress.key(item.id, $0.id) })
         unsent.removeAll { keys.contains($0.key) }
         saveState()
+        if finished { changed.forEach { downloads.removeFinished(item: item.id, episode: $0.id) } }
         await load(force: true)
     }
 
     // MARK: Listening sessions
 
-    func startSession(item: String, episode: String?) async throws -> ABSSession {
+    /// `convert`: the server turns the files into a stream every device can play, for files this iPhone can't read.
+    func startSession(item: String, episode: String?, convert: Bool = false) async throws -> ABSSession {
         guard let s = server else { throw AudiobookError.notConnected }
         struct Device: Encodable { let clientName: String; let deviceId: String }
         struct Body: Encodable {
-            let forceDirectPlay = true
-            let forceTranscode = false
+            let forceDirectPlay: Bool
+            let forceTranscode: Bool
             let mediaPlayer = "tonalo"
             let supportedMimeTypes = ["audio/mpeg", "audio/mp4", "audio/aac", "audio/flac", "audio/x-aiff", "audio/ogg"]
             let deviceInfo: Device
         }
-        let body = Body(deviceInfo: Device(clientName: "Tonalo iOS", deviceId: s.deviceId))
+        let body = Body(forceDirectPlay: !convert, forceTranscode: convert, deviceInfo: Device(clientName: "Tonalo iOS", deviceId: s.deviceId))
         let path = "/api/items/\(item)/play" + (episode.map { "/\($0)" } ?? "")
         let data = try await send(path, method: "POST", body: body)
         do { return try JSONDecoder().decode(ABSSession.self, from: data) } catch { throw AudiobookError.unexpected }

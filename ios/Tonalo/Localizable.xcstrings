@@ -190,6 +190,16 @@
         }
       }
     },
+    "A damaged file or a lost connection no longer simply ends your audiobook. Tonalo helps itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine beschädigte Datei oder eine verlorene Verbindung beendet dein Hörbuch nicht mehr einfach. Tonalo hilft sich selbst."
+          }
+        }
+      }
+    },
     "A DJ that listens to you" : {
       "localizations" : {
         "de" : {
@@ -266,6 +276,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Folgen"
+          }
+        }
+      }
+    },
+    "And also" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Und außerdem"
           }
         }
       }
@@ -390,6 +410,16 @@
         }
       }
     },
+    "Audiobooks that keep going" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hörbücher, die dranbleiben"
+          }
+        }
+      }
+    },
     "Audiobooks you're listening to, gave a heart or downloaded show up here." : {
       "localizations" : {
         "de" : {
@@ -510,6 +540,16 @@
         }
       }
     },
+    "Back 5 to 30 seconds after a break, so you find your way in again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach einer Pause 5 bis 30 Sekunden zurück, damit du wieder reinkommst"
+          }
+        }
+      }
+    },
     "Better CarPlay" : {
       "localizations" : {
         "de" : {
@@ -570,6 +610,16 @@
         }
       }
     },
+    "Choose your usual time, then one tap on the moon is enough" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leg deine übliche Zeit fest, dann reicht ein Tipp auf den Mond"
+          }
+        }
+      }
+    },
     "Clear history" : {
       "localizations" : {
         "de" : {
@@ -610,12 +660,72 @@
         }
       }
     },
+    "Downloads that tidy up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads, die aufräumen"
+          }
+        }
+      }
+    },
+    "Drift off gently" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sanft einschlafen"
+          }
+        }
+      }
+    },
+    "Encrypted, and only in your home network" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselt und nur in deinem Heimnetz"
+          }
+        }
+      }
+    },
+    "Every book and podcast remembers its own speed. This one is for all that have none yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Buch und jeder Podcast merkt sich sein eigenes Tempo. Dieses hier gilt für alle, die noch keins haben."
+          }
+        }
+      }
+    },
+    "Every book at its own pace" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Buch in seinem Tempo"
+          }
+        }
+      }
+    },
     "Every song you hear on this iPhone, by day, in your library. It stays on your iPhone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeder Song, den du auf diesem iPhone hörst, nach Tagen sortiert in deiner Bibliothek. Das bleibt auf deinem iPhone."
+          }
+        }
+      }
+    },
+    "Finished audiobooks and episodes can now remove themselves from your iPhone. Switch it on in Settings, under Downloads." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehörte Hörbücher und Folgen löschen sich auf Wunsch selbst von deinem iPhone. Einschalten kannst du das in den Einstellungen unter Downloads."
           }
         }
       }
@@ -630,12 +740,52 @@
         }
       }
     },
+    "Get quieter at the end" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am Ende leiser werden"
+          }
+        }
+      }
+    },
+    "Gets a converted version from your server if nothing else helps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holt vom Server eine umgewandelte Fassung, wenn sonst nichts hilft"
+          }
+        }
+      }
+    },
+    "Go back after a break" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Pause zurückspringen"
+          }
+        }
+      }
+    },
     "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Halte eine Folge gedrückt, um sie als beendet oder nicht beendet zu markieren. Bei einem Podcast geht das für alle Folgen auf einmal."
+          }
+        }
+      }
+    },
+    "Hold the moon for other times" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte den Mond gedrückt für andere Zeiten"
           }
         }
       }
@@ -1430,6 +1580,26 @@
         }
       }
     },
+    "Own speed for each book" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigenes Tempo für jedes Buch"
+          }
+        }
+      }
+    },
+    "Play the next episode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächste Folge abspielen"
+          }
+        }
+      }
+    },
     "PLAYING FROM RECENTLY PLAYED" : {
       "localizations" : {
         "de" : {
@@ -1490,6 +1660,16 @@
         }
       }
     },
+    "Remove when finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem Hören löschen"
+          }
+        }
+      }
+    },
     "Removes the wish" : {
       "localizations" : {
         "de" : {
@@ -1506,6 +1686,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Suche zeigt die besten Treffer weiter oben, auch bei Alben."
+          }
+        }
+      }
+    },
+    "Skips the damaged spot and tells you where it is" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überspringt die beschädigte Stelle und sagt dir, wo sie ist"
+          }
+        }
+      }
+    },
+    "Slow for the thriller, fast for the textbook: every book and podcast can remember its own speed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langsam für den Krimi, schnell fürs Fachbuch: Jedes Buch und jeder Podcast kann sich sein eigenes Tempo merken."
+          }
+        }
+      }
+    },
+    "Small things you notice every day." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinigkeiten, die du jeden Tag merkst."
           }
         }
       }
@@ -1540,6 +1750,26 @@
         }
       }
     },
+    "Switch on what you like in Settings, under Audiobooks & Podcasts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalte ein, was dir gefällt: Einstellungen, Hörbücher & Podcasts"
+          }
+        }
+      }
+    },
+    "The connection to the server broke off. Tap play to go on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verbindung zum Server ist abgebrochen. Tippe auf Play, um weiterzuhören."
+          }
+        }
+      }
+    },
     "The DJ is choosing…" : {
       "localizations" : {
         "de" : {
@@ -1560,12 +1790,62 @@
         }
       }
     },
+    "The file can't be played from %@ on. It may be damaged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei lässt sich ab %@ nicht abspielen. Vielleicht ist sie beschädigt."
+          }
+        }
+      }
+    },
+    "The file is damaged at %@. Skipping that part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist bei %@ beschädigt. Die Stelle wird übersprungen."
+          }
+        }
+      }
+    },
+    "The latest choice counts, no matter where you made it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die neueste Auswahl zählt, egal wo du sie getroffen hast"
+          }
+        }
+      }
+    },
     "The months in which Home shows your year are now the same on your iPhone and your paired computer. Needs Tonalo 26.4 there." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Monate, in denen die Startseite dein Jahr zeigt, sind jetzt auf deinem iPhone und deinem gekoppelten Computer gleich. Braucht dort Tonalo 26.4."
+          }
+        }
+      }
+    },
+    "The next podcast episode starts by itself" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die nächste Podcast-Folge startet von selbst"
+          }
+        }
+      }
+    },
+    "The sleep timer now slowly turns the sound down before it stops." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Sleep-Timer wird jetzt langsam leiser, bevor er stoppt."
           }
         }
       }
@@ -2380,12 +2660,52 @@
         }
       }
     },
+    "Usual time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übliche Zeit"
+          }
+        }
+      }
+    },
+    "Waits for the connection and plays on by itself" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf die Verbindung und spielt von selbst weiter"
+          }
+        }
+      }
+    },
+    "When you go on after half a minute or more, or open a book again, you hear the last seconds once more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du nach mindestens einer halben Minute weiterhörst oder ein Buch wieder öffnest, hörst du die letzten Sekunden noch einmal."
+          }
+        }
+      }
+    },
     "Wishes like “80s”, a genre or “only” one artist now decide which songs are played, set after set. Sets are longer and repeat less, and you can start right with a mood." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wünsche wie „80er“, ein Genre oder „nur“ ein Künstler bestimmen jetzt, welche Songs laufen, Set für Set. Die Sets sind länger und wiederholen sich weniger, und du kannst direkt mit einer Stimmung starten."
+          }
+        }
+      }
+    },
+    "With a usual time, one tap on the moon in the player starts or stops the timer. Hold the moon for other times." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einer üblichen Zeit startet oder stoppt ein Tipp auf den Mond im Player den Timer. Halte den Mond gedrückt für andere Zeiten."
           }
         }
       }
@@ -2446,6 +2766,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dein Musikjahr %@"
+          }
+        }
+      }
+    },
+    "Your Audiobookshelf server remembers it for all your devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Audiobookshelf-Server merkt es sich für alle deine Geräte"
           }
         }
       }

@@ -94,12 +94,18 @@ function shelves(lib) {
     { id: 'newest-authors', label: 'Newest Authors', type: 'authors', entities: [{ id: 'x', name: 'Nora Vale' }] }];
 }
 
-function startSession(itemId, episodeId, res, json) {
+// MOCK_AUDIO=<file>: every book and episode plays this file (a damaged one, for example; set MOCK_FILE_SECONDS to its length).
+// MOCK_HLS=<folder with output.m3u8>: what the server's conversion delivers, asked for with forceTranscode
+const AUDIO = process.env.MOCK_AUDIO ? require('fs').readFileSync(process.env.MOCK_AUDIO) : WAV;
+const AUDIO_TYPE = { m4b: 'audio/mp4', m4a: 'audio/mp4', mp3: 'audio/mpeg' }[(process.env.MOCK_AUDIO || '').split('.').pop()] || 'audio/wav';
+
+function startSession(itemId, episodeId, res, json, convert) {
   const b = BOOKS.find((x) => x.id === itemId);
   const ep = episodeId && EPISODES.find((e) => e.id === episodeId);
   if (!b && !ep) return json(404, 'Not found');
   const files = b ? b.files : 1, duration = files * FILE, id = 'play_' + crypto.randomBytes(6).toString('hex');
-  const tracks = Array.from({ length: files }, (_, i) => ({ index: i + 1, startOffset: i * FILE, duration: FILE, title: 'Datei ' + (i + 1), contentUrl: `/public/session/${id}/track/${i + 1}`, mimeType: 'audio/wav' }));
+  if (convert) console.log('SESSION converted');
+  const tracks = convert ? [{ index: 1, startOffset: 0, duration, contentUrl: `/hls/${id}/output.m3u8`, mimeType: 'application/vnd.apple.mpegurl' }] : Array.from({ length: files }, (_, i) => ({ index: i + 1, startOffset: i * FILE, duration: FILE, title: 'Datei ' + (i + 1), contentUrl: `/public/session/${id}/track/${i + 1}`, mimeType: 'audio/wav' }));
   const key = episodeId ? itemId + '/' + episodeId : itemId, currentTime = progress.get(key)?.currentTime || 0;
   const s = { id, libraryItemId: itemId, episodeId: episodeId || null, displayTitle: b ? b.title : ep.title, displayAuthor: b ? b.authorName : PODCAST.author, duration, currentTime, chapters: b ? b.chapters : [], audioTracks: tracks, mediaType: b ? 'book' : 'podcast', libraryItem: b ? book(b) : podcast() };
   sessions.set(id, s);
@@ -140,15 +146,22 @@ http.createServer((req, res) => {
     if (path === '/logout') { refreshes.delete(req.headers['x-refresh-token']); console.log('LOGOUT'); return json(200, {}); }
 
     // The session id is the permission here, like on the real server: no login needed
+    const hls = m(/^\/hls\/([^/]+)\/([\w.-]+)$/);
+    if (hls) {
+      const file = process.env.MOCK_HLS && require('path').join(process.env.MOCK_HLS, hls[2]);
+      if (!sessions.has(hls[1]) || !file || !require('fs').existsSync(file)) { console.log('HLS 404', hls[2]); res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': file.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl' });
+      return res.end(require('fs').readFileSync(file));
+    }
     const track = m(/^\/public\/session\/([^/]+)\/track\/(\d+)$/);
     if (track) {
       const s = sessions.get(track[1]);
       if (!s || !s.audioTracks.some((t) => t.index === +track[2])) { console.log('TRACK 404', track[1]); res.writeHead(404); return res.end(); }
       const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-      if (!range) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': WAV.length, 'Accept-Ranges': 'bytes' }); return res.end(WAV); }
-      const start = +range[1] || 0, end = range[2] ? +range[2] : WAV.length - 1;
-      res.writeHead(206, { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${WAV.length}`, 'Content-Length': end - start + 1 });
-      return res.end(WAV.subarray(start, end + 1));
+      if (!range) { res.writeHead(200, { 'Content-Type': AUDIO_TYPE, 'Content-Length': AUDIO.length, 'Accept-Ranges': 'bytes' }); return res.end(AUDIO); }
+      const start = +range[1] || 0, end = range[2] ? +range[2] : AUDIO.length - 1;
+      res.writeHead(206, { 'Content-Type': AUDIO_TYPE, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${AUDIO.length}`, 'Content-Length': end - start + 1 });
+      return res.end(AUDIO.subarray(start, end + 1));
     }
 
     const bearer = (req.headers.authorization || '').replace('Bearer ', '');
@@ -227,7 +240,7 @@ http.createServer((req, res) => {
       // 1x1 PNG, enough to see a cover arrive
       return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==', 'base64'));
     }
-    if ((x = m(/^\/api\/items\/([^/]+)\/play(?:\/([^/]+))?$/)) && req.method === 'POST') return startSession(x[1], x[2], res, json);
+    if ((x = m(/^\/api\/items\/([^/]+)\/play(?:\/([^/]+))?$/)) && req.method === 'POST') return startSession(x[1], x[2], res, json, !!body.forceTranscode);
     if ((x = m(/^\/api\/items\/([^/]+)$/))) {
       if (x[1] === PODCAST.id) return json(200, podcast());
       const b = BOOKS.find((i) => i.id === x[1]);

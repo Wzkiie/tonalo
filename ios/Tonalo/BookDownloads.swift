@@ -277,6 +277,15 @@ final class BookDownloads {
         }
     }
 
+    /// Finished ones don't stay on the iPhone, if that is wanted.
+    var removesFinished = UserDefaults.standard.bool(forKey: "book.removeFinished") {
+        didSet { UserDefaults.standard.set(removesFinished, forKey: "book.removeFinished") }
+    }
+    func removeFinished(item: String, episode: String?) {
+        let key = Self.key(item, episode)
+        if removesFinished, books[key] != nil { remove(key) }
+    }
+
     func remove(_ key: String) {
         guard let account, let book = books[key] else { return }
         if let player = library?.app?.bookPlayer, player.session?.isLocal == true, player.item?.id == book.item.id, player.episode?.id == book.episode?.id { player.close() }

@@ -844,11 +844,23 @@ struct BookPlaybackSettings: View {
         @Bindable var player = app.bookPlayer
         Form {
             Section {
-                Picker("Playback speed", selection: $player.rate) {
+                Picker("Playback speed", selection: player.ratePerBook ? $player.standardRate : $player.rate) {
                     ForEach(BookPlayer.rates, id: \.self) { Text(($0 == 1 ? "1" : $0.formatted(.number.precision(.fractionLength(0...2)))) + "×").tag($0) }
                 }
+                Toggle("Own speed for each book", isOn: $player.ratePerBook)
             } footer: {
-                Text("Stays the same for all audiobooks and podcasts.")
+                if player.ratePerBook {
+                    Text("Every book and podcast remembers its own speed. This one is for all that have none yet.")
+                } else {
+                    Text("Stays the same for all audiobooks and podcasts.")
+                }
+            }
+            Section {
+                Picker("Go back after a break", selection: $player.rewind) {
+                    ForEach(BookPlayer.rewindChoices, id: \.self) { $0 == 0 ? Text("Off").tag($0) : Text("\($0) seconds").tag($0) }
+                }
+            } footer: {
+                Text("When you go on after half a minute or more, or open a book again, you hear the last seconds once more.")
             }
             Section("Skip buttons") {
                 Picker("Back", selection: $player.skipBack) {
@@ -857,6 +869,20 @@ struct BookPlaybackSettings: View {
                 Picker("Forward", selection: $player.skipForward) {
                     ForEach(BookPlayer.skipChoices, id: \.self) { Text("\($0) seconds").tag($0) }
                 }
+            }
+            Section {
+                Picker("Usual time", selection: $player.usualSleep) {
+                    Text("Off").tag(0)
+                    ForEach(BookPlayer.sleepChoices, id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Toggle("Get quieter at the end", isOn: $player.sleepFades)
+            } header: {
+                Text("Sleep timer")
+            } footer: {
+                Text("With a usual time, one tap on the moon in the player starts or stops the timer. Hold the moon for other times.")
+            }
+            Section("Podcasts") {
+                Toggle("Play the next episode", isOn: $player.playsNextEpisode)
             }
         }
         .navigationTitle("Playback")
@@ -875,6 +901,7 @@ struct BookDownloadsView: View {
             Section {
                 LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: store.totalBytes, countStyle: .file))
                 Toggle("Download over cellular", isOn: $store.allowCellular)
+                Toggle("Remove when finished", isOn: $store.removesFinished)
             } footer: {
                 if store.waitingForWiFi {
                     Text("You’re on mobile data. Downloads start as soon as you’re on Wi-Fi, or right away if you allow cellular.")
@@ -1187,17 +1214,28 @@ struct BookPlayerView: View {
     private var sleepMenu: some View {
         let b = app.bookPlayer
         let on = b.sleepAt != nil || b.sleepAtChapterEnd
-        return Menu {
-            if on { Button("Turn off sleep timer", role: .destructive) { b.cancelSleep() } }
-            if !b.chapters.isEmpty { Button("At the end of the chapter") { b.setSleepAtChapterEnd() } }
-            ForEach([15, 30, 45, 60], id: \.self) { m in
-                Button("\(m) minutes") { b.setSleep(minutes: m) }
+        return Group {
+            if b.usualSleep > 0 {
+                Menu { sleepChoices } label: { moon(on) } primaryAction: { if on { b.cancelSleep() } else { b.setSleep(minutes: b.usualSleep) } }
+            } else {
+                Menu { sleepChoices } label: { moon(on) }
             }
-        } label: {
-            Image(systemName: on ? "moon.fill" : "moon").font(.system(size: 20)).frame(minWidth: 52, minHeight: 40)
-                .foregroundStyle(on ? Color.accent : .white)
         }
         .accessibilityLabel("Sleep timer")
+    }
+
+    private func moon(_ on: Bool) -> some View {
+        Image(systemName: on ? "moon.fill" : "moon").font(.system(size: 20)).frame(minWidth: 52, minHeight: 40)
+            .foregroundStyle(on ? Color.accent : .white)
+    }
+
+    @ViewBuilder private var sleepChoices: some View {
+        let b = app.bookPlayer
+        if b.sleepAt != nil || b.sleepAtChapterEnd { Button("Turn off sleep timer", role: .destructive) { b.cancelSleep() } }
+        if !b.chapters.isEmpty { Button("At the end of the chapter") { b.setSleepAtChapterEnd() } }
+        ForEach(BookPlayer.sleepChoices, id: \.self) { m in
+            Button("\(m) minutes") { b.setSleep(minutes: m) }
+        }
     }
 
     private var chaptersSheet: some View {
@@ -1419,7 +1457,7 @@ extension AppModel {
         Task {
             // Its last position goes to the server on closing: the mark has to come after it
             if playing { try? await Task.sleep(for: .seconds(1.5)) }
-            do { try await books.setFinished(item, episode: episode, finished: finished) }
+            do { try await books.setFinished(item, episode: episode, finished: finished); if finished { books.downloads.removeFinished(item: item.id, episode: episode?.id) } }
             catch { if let text = error.userMessage { notify(text) } }
         }
     }

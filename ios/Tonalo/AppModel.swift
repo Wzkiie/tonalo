@@ -58,7 +58,7 @@ final class AppModel {
     func notify(_ text: String) {
         notice = text
         Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(max(2.5, Double(text.count) / 16))) // long ones take longer to read
             if notice == text { notice = nil }
         }
     }

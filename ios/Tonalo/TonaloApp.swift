@@ -281,7 +281,7 @@ struct RootView: View {
                     .transition(.move(edge: .bottom))
                     .zIndex(2)
                     // Notes like "Only the host can do that" show over the big player too
-                    .overlay(alignment: .top) { if let notice = app.notice { noticeView(notice).padding(.top, 54) } }
+                    .overlay(alignment: .top) { if let notice = app.notice { noticeView(notice).padding(.top, 54).padding(.horizontal, 16) } }
             }
         }
         .overlay {
@@ -309,7 +309,7 @@ struct RootView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 4) {
-            if let notice = app.notice { noticeView(notice).padding(.bottom, 4) }
+            if let notice = app.notice { noticeView(notice).padding(.bottom, 4).padding(.horizontal, 16) }
             if !keyboardUp {
                 ContinueBanner().padding(.horizontal, 8)
                 MiniPlayer().padding(.horizontal, 8)

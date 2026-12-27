@@ -28,11 +28,56 @@ final class BookPlayer {
             if applyingRemote { return }
             // Playing on the TV: the speed is the TV's, and this phone's own stays as it was
             if tvName != nil { app?.tv.command("bookRate", ["rate": Double(rate)]); return }
-            UserDefaults.standard.set(rate, forKey: "book.rate")
+            if ratePerBook, let id = item?.id { Self.keepRate(rate, for: id) } else { standardRate = rate }
             player.defaultRate = rate
             if isPlaying { player.rate = rate }
             updateNowPlaying()
         }
+    }
+    /// The speed of everything that has none of its own.
+    var standardRate = BookPlayer.storedRate {
+        didSet { UserDefaults.standard.set(standardRate, forKey: "book.rate") }
+    }
+    private static var storedRate: Float { UserDefaults.standard.object(forKey: "book.rate") as? Float ?? 1 }
+    /// Every book and podcast remembers its own speed.
+    var ratePerBook = UserDefaults.standard.bool(forKey: "book.ratePerBook") {
+        didSet { UserDefaults.standard.set(ratePerBook, forKey: "book.ratePerBook"); applyRate() }
+    }
+    private static let ratesKey = "book.rates"
+    private static func keepRate(_ rate: Float, for id: String) {
+        var all = UserDefaults.standard.dictionary(forKey: ratesKey) ?? [:]
+        all[id] = rate
+        UserDefaults.standard.set(all, forKey: ratesKey)
+    }
+    /// The speed that belongs to what plays here now.
+    private func applyRate() {
+        guard tvName == nil else { return }
+        let own = ratePerBook ? item.flatMap { UserDefaults.standard.dictionary(forKey: Self.ratesKey)?[$0.id] as? NSNumber }?.floatValue : nil
+        applyingRemote = true // shown and used, not stored again
+        rate = own ?? standardRate
+        applyingRemote = false
+        player.defaultRate = rate
+        if isPlaying { player.rate = rate }
+    }
+    /// Seconds to go back when listening goes on after a break, 0 for none.
+    var rewind = UserDefaults.standard.integer(forKey: "book.rewind") {
+        didSet { UserDefaults.standard.set(rewind, forKey: "book.rewind") }
+    }
+    static let rewindChoices = [0, 5, 10, 15, 30]
+    /// How long a break has to be for that.
+    private static let longBreak: TimeInterval = 30
+    /// The next episode of a podcast starts by itself.
+    var playsNextEpisode = UserDefaults.standard.bool(forKey: "book.nextEpisode") {
+        didSet { UserDefaults.standard.set(playsNextEpisode, forKey: "book.nextEpisode") }
+    }
+    /// Minutes one tap on the moon sets, 0: the tap opens the choices.
+    var usualSleep = UserDefaults.standard.integer(forKey: "book.usualSleep") {
+        didSet { UserDefaults.standard.set(usualSleep, forKey: "book.usualSleep") }
+    }
+    static let sleepChoices = [15, 30, 45, 60, 90]
+    /// The sleep timer turns the sound down before it stops.
+    var sleepFades = UserDefaults.standard.object(forKey: "book.sleepFades") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sleepFades, forKey: "book.sleepFades"); if !sleepFades { player.volume = 1 } }
     }
     /// How far the skip buttons jump, in seconds.
     var skipBack = BookPlayer.storedSkip("book.skipBack", default: 15) {
@@ -78,7 +123,21 @@ final class BookPlayer {
     @ObservationIgnored private var lastSync = Date()
     @ObservationIgnored private var lastNowPlaying = Date.distantPast
     @ObservationIgnored private var artwork: UIImage?
-    @ObservationIgnored private var retriedSession = false
+    /// What was tried since the sound last ran cleanly, see `failed`.
+    private struct Recovery {
+        var tries = 0, skips = 0
+        /// Where it first went wrong
+        var spot: Double?
+    }
+    @ObservationIgnored private var recovery = Recovery()
+    /// Seconds played without trouble since the last one.
+    @ObservationIgnored private var clean: Double = 0
+    /// The server converts what plays, because this iPhone couldn't read the files.
+    @ObservationIgnored private var converting = false
+    /// When it was paused; nil while it plays.
+    @ObservationIgnored private var pausedAt: Date?
+    /// Paused on purpose: a stream that breaks now must not start by itself.
+    @ObservationIgnored private var wantsPause = false
     @ObservationIgnored private var starting: Task<Void, Never>?
     /// A downloaded book plays from its files. With a connection the server also gets a session, for its listening stats.
     @ObservationIgnored private var serverSession: String?
@@ -112,10 +171,10 @@ final class BookPlayer {
         }
         // A stream that ran out and then lost its connection says so only this way
         NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
-            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             MainActor.assumeIsolated {
                 guard let self, let failed = note.object as? AVPlayerItem, failed === self.player.currentItem, failed.status != .failed else { return }
-                self.failed(message)
+                self.failed(error)
             }
         }
         // The app may not get another chance to report where it stopped
@@ -155,28 +214,37 @@ final class BookPlayer {
         self.episode = episode
         isLoading = true
         lastError = nil
-        retriedSession = false
+        recovery = Recovery()
+        converting = false
         artwork = nil
+        applyRate()
         starting = Task { [weak self] in await self?.open(item: item.id, episode: episode?.id, at: at, autoplay: true) }
     }
 
-    private func open(item: String, episode: String?, at: Double?, autoplay: Bool) async {
+    private func open(item: String, episode: String?, at: Double?, autoplay: Bool, convert: Bool = false) async {
         guard let library else { return }
         let saved = library.progress[ABSProgress.key(item, episode)]?.currentTime ?? 0
-        if let local = library.downloads.localSession(item: item, episode: episode, position: saved) {
+        if !convert, let local = library.downloads.localSession(item: item, episode: episode, position: saved) {
             begin(local, itemId: item, at: at, autoplay: autoplay)
             attachServerSession(item: item, episode: episode, local: local.id)
             return
         }
         do {
-            let new = try await library.startSession(item: item, episode: episode)
+            let new = try await library.startSession(item: item, episode: episode, convert: convert)
             guard !Task.isCancelled, self.item?.id == item else {
                 try? await library.closeSession(new.id)
                 return
             }
+            converting = convert
             begin(new, itemId: item, at: at, autoplay: autoplay)
         } catch {
             guard !Task.isCancelled else { return }
+            // The connection went away in the middle of a book: give it a moment
+            if session != nil, recovery.tries > 0 {
+                if Self.isNetwork(error), waitAndReopen() { return }
+                giveUp(Self.isNetwork(error) ? Self.connectionLost : nil)
+                return
+            }
             isLoading = false
             lastError = error.userMessage
             if let message = error.userMessage { app?.notify(message) }
@@ -193,6 +261,7 @@ final class BookPlayer {
         var start = at ?? new.currentTime
         // Finished earlier: starting it again means from the beginning
         if start >= new.duration - 5 { start = 0 }
+        if at == nil { start = max(0, start - Double(rewind)) }
         position = start
         lastSync = Date()
         if let item, let library { library.noteListening(item, episode: episode, currentTime: start, duration: new.duration) } // shows up at once
@@ -217,6 +286,8 @@ final class BookPlayer {
         if tvName != nil { endRemote(); return }
         starting?.cancel()
         starting = nil
+        pausedAt = nil
+        wantsPause = false
         let wasActive = session != nil
         if let s = session { report(s, close: true) }
         player.pause()
@@ -257,7 +328,9 @@ final class BookPlayer {
             guard let file = library?.downloads.localFile(item: s.libraryItemId, episode: s.episodeId, index: tracks[i].index) else { return }
             asset = AVURLAsset(url: file)
         } else {
-            guard let server = library?.server, let url = URL(string: "\(server.url)/public/session/\(s.id)/track/\(tracks[i].index)") else { return }
+            // Converted: a stream under the session's own address, which needs no login either
+            let path = converting ? tracks[i].contentUrl.flatMap { $0.hasPrefix("/hls/") ? $0 : nil } : nil
+            guard let server = library?.server, let url = URL(string: server.url + (path ?? "/public/session/\(s.id)/track/\(tracks[i].index)")) else { return }
             // The session id in the address is the permission, so no login token ends up in it.
             // Custom headers (e.g. Cloudflare Access) also have to reach the audio itself.
             asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": server.httpHeaders])
@@ -267,8 +340,11 @@ final class BookPlayer {
         new.audioTimePitchAlgorithm = .timeDomain // speech at another speed keeps its pitch
         itemObservation = new.observe(\.status) { [weak self] item, _ in
             guard item.status == .failed else { return }
-            let message = item.error?.localizedDescription
-            Task { @MainActor in self?.failed(message) }
+            let error = item.error
+            Task { @MainActor in
+                guard let self, item === self.player.currentItem else { return } // replaced meanwhile
+                self.failed(error)
+            }
         }
         player.replaceCurrentItem(with: new)
         let offset = time - tracks[i].startOffset
@@ -299,20 +375,125 @@ final class BookPlayer {
         loadTrack(containing: position, autoplay: isPlaying)
     }
 
-    /// The server forgets a session after a while (long pause, restart): ask for a new one and continue.
-    private func failed(_ message: String?) {
-        guard let s = session, let item, !isLoading else { return } // one broken stream can report twice
-        if retriedSession {
-            player.pause()
-            lastError = message
-            app?.notify(message ?? String(localized: "This can't be played right now."))
+    // MARK: When something breaks
+
+    /// The sound stopped with an error. In this order: the same spot again with a new session (the server forgets one after
+    /// a while), a few more tries if it is the connection, past the spot if the file is damaged there, and at last the
+    /// server's converted version. Twenty clean seconds later all of that is available again.
+    private func failed(_ error: Error?) {
+        guard session != nil, item != nil, tvName == nil, !isLoading else { return } // one broken stream can report twice
+        // Paused by hand, or by iOS for a call or because the headphones went off: it must not start by itself.
+        // The play button loads it again
+        guard !wantsPause else { return }
+        if recovery.spot == nil, let pausedAt, Date().timeIntervalSince(pausedAt) > 3 { return }
+        #if DEBUG
+        NSLog("Book: failed at %.1f, tries %d, skips %d, %@", position, recovery.tries, recovery.skips, String(describing: error))
+        #endif
+        clean = 0
+        if recovery.spot == nil { recovery.spot = position }
+        sync() // nothing heard gets lost if it doesn't go on
+        if recovery.tries == 0 { reopen(at: position, after: 0); return }
+        if Self.isNetwork(error) || converting {
+            if !waitAndReopen() { giveUp(Self.isNetwork(error) ? Self.connectionLost : nil) }
             return
         }
-        retriedSession = true
-        sync() // nothing heard gets lost if the new session doesn't come
+        if !Self.isFormat(error), skipDamage() { return }
+        if !converting, library?.server != nil {
+            converting = true
+            recovery.tries = 0
+            // The server starts converting at the position it knows: tell it the spot first
+            position = recovery.spot ?? position
+            moved = true
+            sync()
+            reopen(at: position, after: 0.5)
+            return
+        }
+        giveUp(nil)
+    }
+
+    private func reopen(at: Double, after seconds: Double) {
+        guard let item, let s = session else { return }
+        recovery.tries += 1
         isLoading = true
-        let at = position, episodeId = s.episodeId
-        starting = Task { [weak self] in await self?.open(item: item.id, episode: episodeId, at: at, autoplay: true) }
+        let episodeId = s.episodeId, convert = converting
+        // The converted stream needs a moment before its first pieces are there: load it again, a new one would start over
+        let reload = convert && recovery.tries <= 3 && s.audioTracks.first?.contentUrl?.hasPrefix("/hls/") == true
+        // Without sound the app would be put to sleep in the middle of waiting
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Audiobook")
+        starting?.cancel()
+        starting = Task { [weak self] in
+            if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+            if !Task.isCancelled {
+                if reload, let self { self.isLoading = false; self.loadTrack(containing: at, autoplay: true) }
+                else { await self?.open(item: item.id, episode: episodeId, at: at, autoplay: true, convert: convert) }
+            }
+            if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+        }
+    }
+
+    /// Two, five and ten seconds; false when that is used up.
+    private func waitAndReopen() -> Bool {
+        let waits = [2.0, 5, 10]
+        guard recovery.tries >= 1, recovery.tries <= waits.count else { return false }
+        reopen(at: position, after: waits[recovery.tries - 1])
+        return true
+    }
+
+    /// On behind a damaged spot, a little further each time; false when that didn't help either.
+    private func skipDamage() -> Bool {
+        let steps = [5.0, 15, 30]
+        guard let s = session, recovery.skips < steps.count else { return false }
+        let target = position + steps[recovery.skips]
+        guard target < s.duration - 5 else { return false }
+        if recovery.skips == 0 { app?.notify(String(localized: "The file is damaged at \(Self.clock(recovery.spot ?? position)). Skipping that part.")) }
+        recovery.skips += 1
+        position = target
+        moved = true
+        loadTrack(containing: target, autoplay: true)
+        return true
+    }
+
+    private func giveUp(_ message: String?) {
+        player.pause()
+        wantsPause = true
+        isLoading = false
+        let text = message ?? String(localized: "The file can't be played from \(Self.clock(recovery.spot ?? position)) on. It may be damaged.")
+        if message == nil {
+            // Back to where it went wrong, not behind it. The next try starts with the files themselves again
+            if let spot = recovery.spot { position = spot; moved = true }
+            converting = false
+        }
+        lastError = text
+        app?.notify(text)
+        updateNowPlaying()
+    }
+
+    private static var connectionLost: String { String(localized: "The connection to the server broke off. Tap play to go on.") }
+
+    private static func clock(_ seconds: Double) -> String {
+        Duration.seconds(seconds.rounded()).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+
+    private static func chain(_ error: Error?) -> [NSError] {
+        var all: [NSError] = [], next = error as NSError?
+        while let e = next, all.count < 5 { all.append(e); next = e.userInfo[NSUnderlyingErrorKey] as? NSError }
+        return all
+    }
+    private static func isNetwork(_ error: Error?) -> Bool {
+        chain(error).contains { $0.domain == NSURLErrorDomain && ![NSURLErrorCancelled, NSURLErrorFileDoesNotExist].contains($0.code) }
+    }
+    /// Not one spot, but the whole file is something iOS doesn't know.
+    private static func isFormat(_ error: Error?) -> Bool {
+        let codes: [AVError.Code] = [.fileFormatNotRecognized, .fileFailedToParse, .decoderNotFound, .operationNotSupportedForAsset, .contentIsNotAuthorized]
+        return chain(error).contains { e in e.domain == NSURLErrorDomain && e.code == NSURLErrorFileDoesNotExist || e.domain == AVFoundationErrorDomain && (codes.contains { $0.rawValue == e.code } || e.code == -11849) } // -11849: it is no sound at all, a web page for example
+    }
+
+    /// Whatever is being tried after an error stops: the listener wants something else.
+    private func stopRecovering() {
+        starting?.cancel()
+        starting = nil
+        isLoading = false
+        recovery = Recovery()
     }
 
     private func trackEnded() {
@@ -325,6 +506,14 @@ final class BookPlayer {
             loadTrack(containing: position, autoplay: true)
             return
         }
+        // Ended there twice, although the file itself says a good deal more follows: it is damaged. Without this a book would count
+        // as finished. Less than a minute is left out: iOS drops damaged parts of an MP3 by itself, which then ends early.
+        let nothingBehind = recovery.skips >= 3 && clean < 1 && trackIndex + 1 < s.audioTracks.count
+        if !nothingBehind, let length = player.currentItem?.duration.seconds, length.isFinite, track.startOffset + min(length, track.duration) - position > 60 {
+            recovery.tries = max(1, recovery.tries)
+            failed(AVError(.decodeFailed))
+            return
+        }
         if trackIndex + 1 < s.audioTracks.count {
             let next = s.audioTracks[trackIndex + 1]
             // The chapter the sleep timer waits for ends with this file
@@ -334,11 +523,36 @@ final class BookPlayer {
             loadTrack(containing: next.startOffset, autoplay: !sleep)
             if sleep { sleepFired() }
         } else {
-            position = s.duration
-            moved = true
-            close()
-            Task { await library?.load(force: true) }
+            finished(s)
         }
+    }
+
+    /// The end of a book or episode.
+    private func finished(_ s: ABSSession) {
+        position = s.duration
+        moved = true
+        let podcast = playsNextEpisode && !sleepAtChapterEnd ? item : nil, last = episode, sleep = sleepAt
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Next episode")
+        close()
+        library?.downloads.removeFinished(item: s.libraryItemId, episode: s.episodeId)
+        Task { [weak self] in
+            await self?.library?.load(force: true)
+            if let podcast, let last, let self, let next = await self.episode(after: last, of: podcast), !self.isActive,
+               self.app?.player.isPlaying != true {
+                self.play(next.item, episode: next.episode)
+                self.sleepAt = sleep
+            }
+            if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+        }
+    }
+
+    /// The one that came out next and isn't finished yet.
+    private func episode(after last: ABSEpisode, of podcast: ABSItem) async -> (item: ABSItem, episode: ABSEpisode)? {
+        guard let library else { return nil }
+        let full = (try? await library.item(podcast.id)) ?? podcast // without a connection what is known, for downloads
+        let later = (full.media.episodes ?? []).filter { ($0.publishedAt ?? 0) > (last.publishedAt ?? 0) && $0.id != last.id }
+            .sorted { ($0.publishedAt ?? 0) < ($1.publishedAt ?? 0) }
+        return later.first { library.progress[ABSProgress.key(podcast.id, $0.id)]?.isFinished != true }.map { (full, $0) }
     }
 
     // MARK: Controls
@@ -355,14 +569,27 @@ final class BookPlayer {
             app?.tv.command("bookPlayPause", ["playing": isPlaying])
             return
         }
+        if isLoading, recovery.tries > 0 { // still trying after an error: the button stops that
+            stopRecovering()
+            wantsPause = true
+            player.pause()
+            return
+        }
         if isPlaying {
+            wantsPause = true
             player.pause()
             sync()
         } else {
+            wantsPause = false
             app?.player.pauseForBook()
             try? AVAudioSession.sharedInstance().setActive(true)
-            if player.currentItem == nil || player.currentItem?.status == .failed {
-                retriedSession = false
+            if rewind > 0, let pausedAt, Date().timeIntervalSince(pausedAt) >= Self.longBreak { seek(to: position - Double(rewind)) }
+            if lastError != nil { // given up on: start over with a new session, the old one may be gone or a converted one
+                recovery = Recovery()
+                lastError = nil
+                reopen(at: position, after: 0)
+            } else if player.currentItem == nil || player.currentItem?.status == .failed {
+                recovery = Recovery()
                 loadTrack(containing: position, autoplay: true)
             } else {
                 player.play()
@@ -383,6 +610,11 @@ final class BookPlayer {
         position = target
         moved = true
         sleepChapterEnd = nil // the chapter it is now
+        if isLoading, recovery.tries > 0 { // away from the spot that made trouble
+            stopRecovering()
+            loadTrack(containing: target, autoplay: true)
+            return
+        }
         let track = s.audioTracks[trackIndex]
         if target >= track.startOffset, target < track.startOffset + track.duration, player.currentItem != nil {
             player.seek(to: CMTime(seconds: target - track.startOffset, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -416,6 +648,7 @@ final class BookPlayer {
     func cancelSleep() {
         if tvName != nil { app?.tv.command("bookSleep", ["minutes": 0]) }
         sleepAt = nil; sleepAtChapterEnd = false
+        player.volume = 1
     }
 
     // MARK: Clock
@@ -424,6 +657,7 @@ final class BookPlayer {
         guard playing != isPlaying else { return }
         isPlaying = playing
         lastTick = playing ? Date() : nil
+        pausedAt = playing ? nil : Date()
         updateNowPlaying()
     }
 
@@ -431,7 +665,11 @@ final class BookPlayer {
         guard let s = session, player.currentItem != nil, seconds.isFinite, !isLoading else { return }
         let now = Date()
         if player.timeControlStatus == .playing {
-            if let lastTick { listened += now.timeIntervalSince(lastTick) }
+            if let lastTick {
+                listened += now.timeIntervalSince(lastTick)
+                clean += now.timeIntervalSince(lastTick)
+                if clean >= 20, recovery.spot != nil { recovery = Recovery() }
+            }
             lastTick = now
             moved = true
             position = s.audioTracks[trackIndex].startOffset + seconds
@@ -445,11 +683,23 @@ final class BookPlayer {
             if sleepChapterEnd == nil { sleepChapterEnd = chapter?.end }
             if let end = sleepChapterEnd, position >= end - 0.6 { sleepFired() }
         }
+        fade(now)
+    }
+
+    /// Quieter during the last twenty seconds of the sleep timer; at the end of a chapter only the last five, it is still being told.
+    private func fade(_ now: Date) {
+        guard sleepFades, isPlaying else { return }
+        var left = 1.0
+        if let sleepAt { left = sleepAt.timeIntervalSince(now) / 20 }
+        else if sleepAtChapterEnd, let end = sleepChapterEnd { left = (end - position) / Double(max(0.5, rate)) / 5 }
+        let volume = Float(max(0.05, min(1, left)))
+        if player.volume != volume { player.volume = volume }
     }
 
     private func sleepFired() {
-        cancelSleep()
+        wantsPause = true
         player.pause()
+        cancelSleep()
         sync()
     }
 
@@ -594,7 +844,7 @@ final class BookPlayer {
         tvName = nil
         tvBook = nil
         applyingRemote = true
-        rate = UserDefaults.standard.object(forKey: "book.rate") as? Float ?? 1
+        rate = standardRate
         applyingRemote = false
         sleepAt = nil
         sleepAtChapterEnd = false
