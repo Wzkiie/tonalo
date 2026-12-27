@@ -19,7 +19,8 @@ let steps: [(shot: String?, wait: Double, js: String)] = [
     localStorage.setItem('nd.lang', JSON.stringify('en'));
     location.reload();
     """),
-  ("users", 0.5, ""),
+  (nil, 0.3, "document.querySelectorAll('.user-card *').forEach(e => { if (!e.children.length && /localhost/.test(e.textContent)) e.textContent = 'music.home'; });"),
+  ("users", 0.2, ""),
   (nil, 2.5, """
     document.querySelector('.user-card').click();
     await new Promise(r => setTimeout(r, 800));
@@ -32,7 +33,9 @@ let steps: [(shot: String?, wait: Double, js: String)] = [
     Player.setShuffle(true); Player.setShuffle(false);
     App.go('home', null, { root: true });
     """),
-  ("home", 2.5, ""),
+  // A tile in focus, so that Home shows its picture at the top
+  (nil, 2.5, "await new Promise(r => setTimeout(r, 1800)); const t = [...document.querySelectorAll('.view:last-child .card, .card')].filter(c => c.offsetParent); Nav.focus(t[1]);"),
+  ("home", 1.5, ""),
   (nil, 2.5, "const al = (await API.albumList('alphabeticalByName', 40))[7]; App.go('album', { id: al.id });"),
   ("album", 0, ""),
   (nil, 3.0, "App.go('artist', { id: 'ar1' });"),
@@ -45,6 +48,8 @@ let steps: [(shot: String?, wait: Double, js: String)] = [
     """),
   ("search", 0, ""),
   (nil, 3.0, "App.go('nowplaying'); "),
+  // Where the lyrics are once the line has changed for the first time
+  (nil, 0.5, "const p = document.querySelector('.np-lyrics'); p.scrollTop = p.querySelector('.lyric.active').offsetTop - p.clientHeight / 3;"),
   ("nowplaying", 0, ""),
   (nil, 2.5, "App.go('radio', null, { root: true });"),
   ("radio", 0, ""),

@@ -89,7 +89,7 @@ Tested on an LG OLED65CX with webOS 5.6. Anything from webOS 5 up should be fine
 | Button | Action |
 |---|---|
 | Arrows / OK | Move around / select |
-| Back | Go back; at the top level it takes you to the sidebar, then asks to quit |
+| Back | Go back; at the top level it takes you to the bar at the top, then asks to quit |
 | ▶ ❚❚ ■ | Play, pause, stop |
 | ⏪ ⏩ | Skip 10 seconds, hold to change songs |
 | CH + / – | Scroll a page at a time |
@@ -97,7 +97,13 @@ Tested on an LG OLED65CX with webOS 5.6. Anything from webOS 5 up should be fine
 
 The Magic Remote pointer works too.
 
-## Windows app
+## Windows and Mac app
+
+<p align="center"><img src="assets/screenshots/desktop/home.jpg" width="80%" alt="The app for Windows and Mac: library, home and the current song"></p>
+
+| | |
+|---|---|
+| ![The large player with synced lyrics](assets/screenshots/desktop/lyrics.jpg) | ![Settings with the colour choice](assets/screenshots/desktop/colour.jpg) |
 
 The same app as on the TV, made for mouse and keyboard: the same screens and features, including endless radio, lyrics, crossfade and several profiles. On top of that:
 
