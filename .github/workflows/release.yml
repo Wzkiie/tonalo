@@ -89,7 +89,7 @@ jobs:
             desktop/dist/Tonalo-Setup-*.exe
             desktop/dist/latest.yml
 
-  # Mac-App zum selben Release: zwei .dmg (Apple Silicon und Intel), nur ad-hoc signiert, ohne Update-Funktion
+  # Mac-App zum selben Release: zwei .dmg (Apple Silicon und Intel), nur ad-hoc signiert. Installierte Apps laden sie als Update (desktop/mac-update.js)
   mac:
     needs: release
     runs-on: macos-latest

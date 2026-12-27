@@ -20,7 +20,7 @@ var Views = (function () {
       App.viewReady(el);
     }).catch(function (e) {
       if (sp.parentNode) sp.parentNode.removeChild(sp);
-      el.appendChild(h('div.empty', { text: T('Fehler: {msg}', { msg: e.message }) }));
+      el.appendChild(h('div.empty', { text: T('Fehler: {msg}', { msg: App.errorText(e) }) }));
       el.appendChild(h('div.nav-container', null, UI.button(T('Erneut versuchen'), function () { App.reload(); }, 'outline')));
       App.viewReady(el);
     });
@@ -1024,7 +1024,7 @@ var Views = (function () {
     if (dj) {
       el.appendChild(h('div.setting', null, h('div', null,
         h('div.setting-label', { text: DJ.providerName() + ' · ' + dj.model }),
-        h('div.setting-desc', { text: T('Vom iPhone übernommen. Ein KI-Modell stellt Sets aus deiner Bibliothek zusammen. Dafür gehen Titel, Künstler, Album, Genre, Jahr und das Herz von etwa 150 Songs an {host}, dazu die zuletzt gespielten und übersprungenen Songs und dein Wunsch – nie deine Serveradresse oder deine Anmeldung. Der Schlüssel liegt auf diesem Gerät und geht nur dorthin.', { host: dj.host }) }))));
+        h('div.setting-desc', { text: T('Ein KI-Modell stellt Sets aus deiner Bibliothek zusammen. Dafür gehen Titel, Künstler, Album, Genre, Jahr und das Herz von etwa 150 Songs an {host}, dazu die zuletzt gespielten und übersprungenen Songs und dein Wunsch – nie deine Serveradresse oder deine Anmeldung. Der Schlüssel liegt auf diesem Gerät und geht nur dorthin.', { host: dj.host }) }))));
       el.appendChild(h('div.settings-actions.nav-container', null,
         U.desktop ? UI.button(T('KI-Schlüssel ändern'), Desktop.djSetup, 'primary', 'edit') : null,
         UI.button(T('DJ von diesem Gerät entfernen'), function () {

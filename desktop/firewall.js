@@ -42,12 +42,13 @@ New-NetFirewallRule -DisplayName ${quote(RULE)} -Direction Inbound -Action Allow
 New-NetFirewallRule -DisplayName ${quote(RULE)} -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet -Program $exe -Protocol UDP -LocalPort 5353 | Out-Null`;
 }
 
-async function status(exe) { return { blocked: (await run(statusScript(exe), 20000)) === 'blocked' }; }
+// Without an answer (PowerShell failed or hung) nothing is claimed: no warning, but no success after "allow" either
+async function status(exe) { const s = await run(statusScript(exe), 20000); return { blocked: s === 'blocked', ok: s === 'ok' }; }
 
 // Shows the Windows admin prompt; resolves true only if the iPhone can get through afterwards
 async function allow(exe) {
   await run(`Start-Process -FilePath ${quote(PS)} -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand ${encode(allowScript(exe))}'`, 120000);
-  return !(await status(exe)).blocked;
+  return (await status(exe)).ok;
 }
 
 function setupFirewall(app, fromUs, ipcMain) {

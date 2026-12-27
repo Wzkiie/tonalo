@@ -43,7 +43,7 @@ var I18N = (function () {
     choice: function () { return U.store.get('lang', 'auto'); },
     languages: LANGS,
     // Sprache wählen ('auto' = Systemsprache) – App lädt danach neu, damit alle Texte stimmen
-    set: function (code) { U.store.set('lang', code); location.reload(); },
+    set: function (code) { if (code === U.store.get('lang', 'auto')) return; U.store.set('lang', code); location.reload(); }, // the same again: don't stop the music
     // Texte im statischen HTML übersetzen
     applyStatic: function (root) {
       U.$$('[data-i18n]', root).forEach(function (el) { el.textContent = T(el.textContent.trim()); });

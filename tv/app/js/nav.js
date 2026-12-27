@@ -201,6 +201,9 @@ var Nav = (function () {
       if (handlers[i](e, code) === true) { e.preventDefault(); return; }
     }
     var dir = dirOf(code);
+    // A computer: typing in a field that isn't part of the navigation, the keys belong to it and not to what was hovered last
+    var field = document.activeElement;
+    if (U.desktop && field && field !== current && field.tagName === 'INPUT' && /^(text|search|password)$/.test(field.type) && (dir || code === KEY.ENTER)) return;
     var inInput = current && (current.tagName === 'INPUT') && document.activeElement === current;
     if (dir) {
       // Die Pfeiltasten gehören dann der Bildschirmtastatur – nicht aus dem Feld wegspringen

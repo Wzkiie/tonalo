@@ -71,6 +71,12 @@ service.register('stop', function (msg) {
   msg.respond({ returnValue: true });
 });
 
+// The code was closed on the screen: whoever still has it can't pair with it
+service.register('pairCancel', function (msg) {
+  pairing = null;
+  msg.respond({ returnValue: true });
+});
+
 service.register('state', function (msg) {
   setState((msg.payload && msg.payload.state) || { active: false });
   msg.respond({ returnValue: true });

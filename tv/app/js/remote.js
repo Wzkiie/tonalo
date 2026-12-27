@@ -149,6 +149,7 @@ var Remote = (function () {
       case 'gone': return T('Das Gerät antwortet nicht.');
       case 'not ready': return T('Dort ist noch kein Konto gewählt. Öffne Tonalo dort und wähle ein Konto.');
       case 'expired': return T('Der Code ist abgelaufen. Versuche es noch einmal.');
+      case 'locked': return T('Dort wurde zu oft ein falscher Code eingegeben. Versuche es später noch einmal.');
       case 'wrong code': return T('Falscher Code.');
       default: return T('Verbinden hat nicht geklappt.');
     }

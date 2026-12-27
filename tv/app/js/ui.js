@@ -279,7 +279,13 @@ var UI = (function () {
         if (!offset) el.appendChild(h('div.empty', { text: T('Nichts gefunden.') }));
         loading = false;
         if (U.desktop && !done) watchEnd();
-      }).catch(function (e) { loading = false; App.error(e); });
+      }).catch(function (e) {
+        loading = false;
+        if (offset || (e && e.code === 40)) { App.error(e); if (offset) return; } // 40: asks for the password again
+        el.innerHTML = '';
+        el.appendChild(h('div.empty', { text: T('Fehler: {msg}', { msg: App.errorText(e) }) }));
+        el.appendChild(button(T('Erneut versuchen'), function () { App.reload(); }, 'outline'));
+      });
     }
     // Scrolling with the wheel never focuses the last cards, so the end of the list loads the next page itself
     function watchEnd() {
@@ -521,9 +527,11 @@ var UI = (function () {
     var m = modal(title, [{ label: T('Abbrechen'), icon: 'prev' }]);
     var input = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off' });
     input.value = value || '';
+    var over = false; // Enter arrives twice, from the navigation and from the field itself
     function done() {
       var v = input.value.trim();
-      if (!v) return;
+      if (!v || over) return;
+      over = true;
       m.close();
       onOk(v);
     }
@@ -533,7 +541,9 @@ var UI = (function () {
     var list = U.$('.modal-list', m.box);
     list.insertBefore(ok, list.firstChild);
     list.insertBefore(input, ok);
-    Nav.focus(input, { noInputFocus: true });
+    // On the TV the field opens the keyboard only when it is chosen, on a computer typing starts right away
+    Nav.focus(input, { noInputFocus: !U.desktop });
+    if (U.desktop) input.select();
     return m;
   }
 

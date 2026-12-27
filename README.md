@@ -112,7 +112,7 @@ The same app as on the TV, made for mouse and keyboard: the same screens and fea
 - **A second address** per account (Settings → *Second address*): one in your home network, one reachable from outside. At home Tonalo uses the home address as soon as the same server answers there, and switches back when you leave, mid-song. Custom headers only go to the outside address
 - **Control other devices** (Settings → *Control other devices*): find a TV or another computer with Tonalo on the same network, pair once with a code, and the player shows what is playing there; controls and everything you start go to that device, like the iPhone does with a TV. Same pairing as the iPhone
 - **Audiobookshelf** works like on the TV, and custom headers entered for that server are used for it too
-- **Updates install from inside the app** (on Windows): Tonalo checks GitHub for a new release on start, asks, downloads it and restarts. Settings → Updates checks by hand
+- **Updates install from inside the app**: Tonalo checks GitHub for a new release on start, asks, downloads it and restarts. Settings → Updates checks by hand
 - **Play/pause from the taskbar (Windows) and the Dock menu (Mac)**: hover over the Tonalo icon in the taskbar for previous, play/pause and next; on the Mac the same controls sit in the Dock icon's menu
 - **Your year in music (PC and Mac)**: Tonalo keeps a listening log on this computer (a song counts after half its length or four minutes) and tells your year as a story with your minutes, top song, artists, albums, genre and busiest month, plus a button to save your top songs as a playlist. It appears on Start in December and January and always under Settings; the log is compared with your own paired iPhone (encrypted, in your home network), so both show the same year, and goes nowhere else
 - **Stream Deck plugin**: keys for play/pause with the cover, favorite, DJ, random mix, your radio, shuffle / Smart Shuffle, next, previous, and a volume dial. Tonalo installs it and keeps it up to date by itself when it finds the Stream Deck software; restart that software once afterwards. Details: [streamdeck/README.md](streamdeck/README.md)
@@ -123,7 +123,7 @@ Download `Tonalo-Setup-<version>.exe` from the [latest release](../../releases/l
 
 ### Installing on the Mac
 
-The same app also runs on macOS. Download `Tonalo-<version>-mac-arm64.dmg` (Apple Silicon) or `Tonalo-<version>-mac-x64.dmg` (Intel) from the [latest release](../../releases/latest), open it and drag Tonalo into *Applications*. The app isn't notarized by Apple, so macOS refuses it the first time: right-click Tonalo, choose *Open*, then *Open* again (or allow it under *System Settings → Privacy & Security*). It can't update itself: it checks GitHub for a new release and opens the `.dmg` in your browser, then drag the new app into *Applications* again. Custom header values are kept encrypted in the Keychain.
+The same app also runs on macOS. Download `Tonalo-<version>-mac-arm64.dmg` (Apple Silicon) or `Tonalo-<version>-mac-x64.dmg` (Intel) from the [latest release](../../releases/latest), open it and drag Tonalo into *Applications*. The app isn't notarized by Apple, so macOS refuses it the first time: right-click Tonalo, choose *Open*, then *Open* again (or allow it under *System Settings → Privacy & Security*). Updates install from inside the app like on Windows, as long as Tonalo lies in a folder you may write to; otherwise the `.dmg` opens in your browser. Custom header values are kept encrypted in the Keychain.
 
 ## iPhone app
 
@@ -233,7 +233,7 @@ npm start               # run it from source (copies tv/app into desktop/web fir
 npm run dist            # build the installer into desktop/dist
 ```
 
-The release workflow attaches the installer to the same release as the TV app, together with the `latest.yml` the installed apps read their updates from. The Mac images are built the same way (`npm run dist:mac` in `desktop/`), ad-hoc signed, and don't update themselves: they ask GitHub for a new release and open the download in the browser (`desktop/mac-update.js`). *Windows-Testbuild* in the Actions tab builds an installer to try out without releasing anything.
+The release workflow attaches the installer to the same release as the TV app, together with the `latest.yml` the installed apps read their updates from. The Mac images are built the same way (`npm run dist:mac` in `desktop/`), ad-hoc signed. Without a fixed signing identity `electron-updater` can't update them, so `desktop/mac-update.js` does: it checks the `.dmg` against the SHA-256 GitHub states for it, checks the app inside and swaps it in. *Windows-Testbuild* in the Actions tab builds an installer to try out without releasing anything.
 
 ### iPhone app
 

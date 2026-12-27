@@ -141,7 +141,12 @@ ipcMain.on('svc-call', (e, id, uri, params) => {
   if (!fromUs(e)) return;
   const m = /^luna:\/\/([^/]+)\/(.+)$/.exec(uri);
   if (!m) return;
-  const reply = (obj) => { if (!e.sender.isDestroyed()) e.sender.send('svc-msg', id, JSON.stringify(obj)); };
+  const reply = (obj) => {
+    if (e.sender.isDestroyed()) return;
+    // A phone wants to pair while Tonalo runs without its window: nobody could read the code
+    if (obj.pairCode && win && (!win.isVisible() || win.isMinimized())) showWindow();
+    e.sender.send('svc-msg', id, JSON.stringify(obj));
+  };
   let payload = {};
   try { payload = JSON.parse(params); } catch (err) { return; }
   if (m[1] === 'tonalo.service') {
@@ -265,9 +270,10 @@ function shortError(err) {
 
 function setupUpdater() {
   if (!app.isPackaged) return; // aus dem Quellcode gestartet: nichts zu aktualisieren
+  if (MAC) macUpdate.tidy(app).catch(() => {});
   setTimeout(check, 5000);
   setInterval(check, 6 * 60 * 60 * 1000);
-  if (MAC) return; // die Mac-App ist nicht notarisiert, macOS erlaubt ihr kein stilles Update: siehe checkMac
+  if (MAC) return; // ohne feste Signatur geht es dort nicht über electron-updater: siehe mac-update.js
   updater = require('electron-updater').autoUpdater;
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = true;
@@ -279,15 +285,39 @@ function setupUpdater() {
   updater.on('error', (err) => setStatus(noWindowsBuild(err) ? { state: 'none' } : { state: 'error', version: status.version, error: shortError(err) }));
 }
 
-// macOS: only look for a new version, the download opens in the browser
-let macUrl = '';
+// macOS: the same steps with mac-update.js. "manual": this copy can't be replaced, the download opens in the browser
+const macUpdate = MAC ? require('./mac-update.js') : null;
+let macFound = null, macFailed = false;
 function checkMac() {
-  if (status.state === 'checking') return;
+  if (['checking', 'downloading', 'ready'].includes(status.state)) return;
   setStatus({ state: 'checking' });
-  require('./mac-update.js').find(app, net).then((found) => {
-    macUrl = found ? found.url : '';
-    setStatus(found ? { state: 'available', version: found.version } : { state: 'none' });
+  macUpdate.find(app, net).then((found) => {
+    macFound = found;
+    const manual = macFailed || !app.isPackaged || !macUpdate.replaceable(app.getPath('exe'));
+    setStatus(found ? { state: 'available', version: found.version, manual: manual || !found.sha256 } : { state: 'none' });
   }).catch((err) => setStatus({ state: 'error', error: shortError(err) }));
+}
+function downloadMac() {
+  if (status.state !== 'available' || !macFound) return;
+  if (status.manual) { shell.openExternal(macFound.url); return; }
+  const version = macFound.version;
+  setStatus({ state: 'downloading', version, percent: 0 });
+  macUpdate.prepare(app, net, macFound, (percent) => setStatus({ state: 'downloading', version, percent }))
+    .then(() => setStatus({ state: 'ready', version }))
+    .catch((err) => { macError(err); });
+}
+// After a failure that has nothing to do with the download, the next try goes through the browser
+function macError(err) {
+  if (!/^(Download|GitHub|net::)/.test(String(err && err.message))) macFailed = true;
+  setStatus({ state: 'error', version: status.version, error: err && err.code && err.path ? 'Update: ' + err.code : shortError(err) }); // no paths
+}
+function installMac(restart) {
+  try { macUpdate.swap(app); } catch (err) { macError(err); return; }
+  status = { state: 'idle' };
+  if (!restart) return;
+  macUpdate.startAfterQuit(app);
+  quitting = true;
+  app.quit();
 }
 
 function check() {
@@ -300,10 +330,11 @@ function check() {
 ipcMain.on('upd-ready', (e) => { if (fromUs(e)) setStatus(status); });
 ipcMain.on('upd-check', (e) => { if (fromUs(e)) check(); });
 ipcMain.on('upd-download', (e) => {
-  if (MAC) { if (fromUs(e) && macUrl) shell.openExternal(macUrl); return; }
+  if (MAC) { if (fromUs(e)) downloadMac(); return; }
   if (fromUs(e) && updater && status.state === 'available') updater.downloadUpdate().catch((err) => setStatus({ state: 'error', error: shortError(err) }));
 });
 // Still installieren und Tonalo danach wieder starten
+ipcMain.on('upd-install', (e) => { if (MAC && fromUs(e) && status.state === 'ready') setImmediate(() => installMac(true)); });
 ipcMain.on('upd-install', (e) => { if (fromUs(e) && updater && status.state === 'ready') setImmediate(() => { quitting = true; updater.quitAndInstall(true, true); }); });
 
 // ---------------- Start
@@ -332,6 +363,7 @@ if (!app.requestSingleInstanceLock()) {
     setupUpdater();
   });
   app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => { if (MAC && status.state === 'ready') installMac(false); }); // loaded but not installed yet
   app.on('activate', showWindow);
   app.on('window-all-closed', () => app.quit());
 }

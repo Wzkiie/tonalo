@@ -85,10 +85,14 @@ var Link = (function () {
   }
 
   function showCode(code, name, guest, via) {
-    if (pairModal) { pairModal.close(); pairModal = null; }
+    var old = pairModal;
+    pairModal = null;
+    if (old) old.close();
     if (!code) return;
     App.wake();
-    pairModal = UI.modal(null, [{ icon: 'close', label: T('Abbrechen'), action: function () { pairModal = null; } }], {
+    // Closed by hand (button, back key, click beside it): the code must not work any more
+    function cancelled() { if (pairModal === m) { pairModal = null; call('pairCancel', {}); } }
+    var m = pairModal = UI.modal(null, [{ icon: 'close', label: T('Abbrechen'), action: cancelled }], {
       head: { title: code.slice(0, 3) + ' ' + code.slice(3),
         // Wer fragt, steht immer dabei – kommt die Anfrage unerwartet, gibt man den Code einfach nicht weiter
         sub: via === 'pc' ? T('{name} möchte dieses Gerät steuern – diesen Code in Tonalo am Computer eingeben', { name: name || 'PC' })
@@ -96,9 +100,10 @@ var Link = (function () {
           : guest ? T('{name} möchte der Jukebox beitreten – diesen Code auf dem iPhone eingeben', { name: name })
           : T('{name} möchte sich als eigenes Gerät verbinden – diesen Code auf dem iPhone eingeben', { name: name }) }
     });
-    pairModal.box.classList.add('pair-code');
-    var m = pairModal;
-    setTimeout(function () { if (pairModal === m) { m.close(); pairModal = null; } }, 120000);
+    m.box.classList.add('pair-code');
+    var close = m.close;
+    m.close = function () { close(); cancelled(); };
+    setTimeout(function () { if (pairModal === m) m.close(); }, 120000);
   }
 
   // ---------- Befehle vom iPhone
@@ -134,6 +139,12 @@ var Link = (function () {
   function run(c) {
     // Gäste der Jukebox (c.by) haben mit einem laufenden Hörbuch nichts zu tun: ihre Songs würden es still unterbrechen
     if (c.by && App.bookMode()) return;
+    // This computer is steering another device right now: the command is meant for this one, so the steering ends.
+    // Passed on instead, the music would start over there, and two computers steering each other would never stop.
+    if (U.desktop && Remote.active()) {
+      if (c.by) return;
+      Remote.reset();
+    }
     switch (c.cmd) {
       case 'play':
         // A DJ session moves over with its wish – before the songs, the next set may be asked for right away

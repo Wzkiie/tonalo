@@ -277,7 +277,9 @@ var Desktop = (function () {
       box.addEventListener('pointerup', done);
       box.addEventListener('pointercancel', done);
       paint();
-      UI.modal(null, [{ label: T('Fertig'), icon: 'check' }], { head: { title: T('Eigene Farbe'), sub: T('Ziehen zum Auswählen') } });
+      var m = UI.modal(null, [{ label: T('Fertig'), icon: 'check' }], { head: { title: T('Eigene Farbe'), sub: T('Ziehen zum Auswählen') } });
+      var close = m.close;
+      m.close = function () { done(); close(); }; // Esc while still dragging: what is on the screen counts
       var list = U.$('.modal-list');
       list.insertBefore(box, list.firstChild);
     }
@@ -467,7 +469,12 @@ var Desktop = (function () {
 
   // ---------------- Updates: kommen als neues Release auf GitHub, geladen und installiert wird in der App
   var upd = { state: 'idle' };
-  var settingRow = null, offered = {}, wantInstall = false;
+  var settingRow = null, offered = {};
+  // "Install" was chosen. Kept for the session, a new language loads the page again in the middle of the download
+  function wanted(on) {
+    if (on === undefined) return sessionStorage.getItem('updWanted') === '1';
+    if (on) sessionStorage.setItem('updWanted', '1'); else sessionStorage.removeItem('updWanted');
+  }
 
   function statusText() {
     switch (upd.state) {
@@ -481,34 +488,42 @@ var Desktop = (function () {
     }
   }
 
-  // macOS: the update can't install itself, "download" opens the browser
-  var byHand = N.platform === 'darwin';
-  function install() { wantInstall = !byHand; N.updates.download(); }
+  // upd.manual: a Mac app that can't be replaced where it is, "download" opens the browser
+  function load() { if (upd.manual) wanted(false); N.updates.download(); }
+  // The offer may have been open for a while: if GitHub was asked again since, wait for that answer or ask once more
+  function install() {
+    wanted(true);
+    if (upd.state === 'available') load();
+    else if (upd.state === 'ready') N.updates.install();
+    else N.updates.check();
+  }
 
   function offer() {
     if (offered[upd.version] || UI.modalOpen()) return;
     offered[upd.version] = true;
     UI.modal(null, [
-      { icon: 'play', label: byHand ? T('Herunterladen') : T('Jetzt installieren'), action: install },
+      { icon: 'play', label: upd.manual ? T('Herunterladen') : T('Jetzt installieren'), action: install },
       { icon: 'close', label: T('Später') }
-    ], { head: { title: T('Tonalo {version} ist da', { version: shortVersion(upd.version) }), sub: byHand ? T('Lädt im Browser. Danach in „Programme“ ziehen.') : T('Das Update wird geladen, danach startet Tonalo neu.') } });
+    ], { head: { title: T('Tonalo {version} ist da', { version: shortVersion(upd.version) }), sub: upd.manual ? T('Lädt im Browser. Danach in „Programme“ ziehen.') : T('Das Update wird geladen, danach startet Tonalo neu.') } });
   }
 
   N.updates.onStatus(function (s) {
     upd = s || { state: 'idle' };
-    if (upd.state === 'available' && !wantInstall) offer();
+    if (upd.state === 'available') { if (wanted()) load(); else offer(); }
     if (upd.state === 'downloading') U.toast(statusText(), 4000);
-    if (upd.state === 'ready' && wantInstall) N.updates.install();
-    if (upd.state === 'error') wantInstall = false;
+    if (upd.state === 'ready' && wanted()) N.updates.install();
+    if (upd.state === 'error' && wanted()) U.toast(statusText(), 6000);
+    if (upd.state === 'error' || upd.state === 'none') wanted(false);
     if (settingRow && document.body.contains(settingRow)) fillSetting();
   });
 
   function fillSetting() {
     var label = U.$('.setting-label', settingRow), actions = U.$('.nav-container', settingRow);
     label.textContent = statusText();
+    U.$('.setting-desc', settingRow).textContent = upd.manual ? T('Tonalo fragt bei GitHub nach neuen Versionen. Den Download öffnest du im Browser und ziehst die App danach in „Programme“.') : T('Updates kommen direkt von GitHub und werden in der App installiert.');
     actions.innerHTML = '';
-    var busy = upd.state === 'checking' || upd.state === 'downloading' || upd.state === 'ready';
-    if (upd.state === 'available') actions.appendChild(UI.button(byHand ? T('Herunterladen') : T('Jetzt installieren'), install, 'primary', 'play'));
+    var busy = upd.state === 'checking' || upd.state === 'downloading';
+    if (upd.state === 'available' || upd.state === 'ready') actions.appendChild(UI.button(upd.manual ? T('Herunterladen') : T('Jetzt installieren'), install, 'primary', 'play'));
     else if (!busy) actions.appendChild(UI.button(T('Nach Updates suchen'), function () { N.updates.check(); }, 'outline', 'refresh'));
   }
 
@@ -516,7 +531,7 @@ var Desktop = (function () {
     var frag = document.createDocumentFragment();
     frag.appendChild(h('div.settings-sub', { text: T('Updates') }));
     settingRow = h('div.setting', null,
-      h('div', null, h('div.setting-label'), h('div.setting-desc', { text: byHand ? T('Tonalo fragt bei GitHub nach neuen Versionen. Den Download öffnest du im Browser und ziehst die App danach in „Programme“.') : T('Updates kommen direkt von GitHub und werden in der App installiert.') })),
+      h('div', null, h('div.setting-label'), h('div.setting-desc')),
       h('div.nav-container'));
     fillSetting();
     frag.appendChild(settingRow);

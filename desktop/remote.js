@@ -273,9 +273,12 @@ module.exports = function setupRemote(Service, store, opts) {
     if (!f || !account) { msg.respond({ returnValue: true, result: 'gone' }); return; }
     const ep = { ip: f.ip, port: f.port };
     if (p.step === 'start') {
-      const a = await request(ep, 'POST', '/pair/start', JSON.stringify({ guest: false, device: deviceName, via: 'pc' }));
-      // 503: dort ist noch kein Konto gewählt; 429: zu viele Versuche
-      msg.respond({ returnValue: true, result: !a ? 'gone' : a.status === 200 ? 'ok' : a.status === 503 ? 'not ready' : a.status === 429 ? 'expired' : 'failed' });
+      const start = () => request(ep, 'POST', '/pair/start', JSON.stringify({ guest: false, device: deviceName, via: 'pc' }));
+      let a = await start();
+      // 429: a code was asked for less than 3 s ago, or too many wrong codes were tried. Only the first is over after a moment
+      if (a && a.status === 429) { await new Promise((r) => setTimeout(r, 3200)); a = await start(); }
+      // 503: dort ist noch kein Konto gewählt
+      msg.respond({ returnValue: true, result: !a ? 'gone' : a.status === 200 ? 'ok' : a.status === 503 ? 'not ready' : a.status === 429 ? 'locked' : 'failed' });
       return;
     }
     const code = String(p.code || '').replace(/\D/g, '');

@@ -464,9 +464,11 @@ var App = (function () {
   }
 
   // ---------------- Fehler
+  // The browser's own words for "no connection" are English and say nothing
+  function errorText(e) { return e && e.name === 'TypeError' && /fetch|network/i.test(e.message) ? T('Server nicht erreichbar') : (e && e.message) || String(e); }
   function error(e) {
     console.error(e);
-    U.toast(T('Fehler: {msg}', { msg: (e && e.message) || e }));
+    U.toast(T('Fehler: {msg}', { msg: errorText(e) }));
     if (e && e.code === 40 && account) showLogin(T('Anmeldung abgelaufen – bitte Passwort neu eingeben.'), { prefill: account, adding: true });
   }
 
@@ -821,7 +823,7 @@ var App = (function () {
 
   return {
     init: init, go: go, back: back, forward: forward, forget: forget, reload: reload, viewReady: viewReady, updateScope: updateScope,
-    error: error, logout: logout, exit: exit, showUsers: showUsers,
+    error: error, errorText: errorText, logout: logout, exit: exit, showUsers: showUsers,
     saveAbs: saveAbs, bookMode: bookMode, absLogin: function () { showLogin(null, { abs: true }); }, editServer: editServer, disconnectAbs: disconnectAbs,
     // Etwas kam vom iPhone: Bildschirmschoner weg, wie bei einem Tastendruck
     wake: function () { touch(); if (ssActive) ssHide(); },

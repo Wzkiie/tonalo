@@ -26,8 +26,8 @@ function browser(desktop) {
     setTimeout: (f, ms) => { const t = setTimeout(f, ms); t.unref(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms); t.unref(); return t; }, clearInterval,
     addEventListener: noop, CustomEvent: function () {}, document: { addEventListener: noop, dispatchEvent: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => new Audio(), body: { appendChild: noop } },
-    T: (s) => s, I18N: { lang: () => 'de', locale: () => 'de-DE' },
-    API: { getConfig: () => ({ url: 'http://nas' }), client: 'test', base: () => 'http://x', streamUrl: (id) => 'http://x/stream?id=' + id, scrobble: (id, sub) => { calls.push([id, sub]); }, savePlayQueue: noop },
+    T: Object.assign((s) => s, { n: (n, one, other) => (n === 1 ? one : other) }), I18N: { lang: () => 'de', locale: () => 'de-DE' },
+    API: { getConfig: () => ({ url: 'http://nas' }), client: 'test', base: () => 'http://x', streamUrl: (id) => 'http://x/stream?id=' + id, scrobble: (id, sub) => { calls.push([id, sub]); }, savePlayQueue: noop, ping: () => Promise.resolve() },
     App: { djChanged: noop, settings: () => w.settings, account: () => ({ id: 'a' }) },
     Radio: { listened: noop, skipped: noop, refillIfNeeded: noop, continueAfter: () => Promise.resolve([]) },
     DJ: { listened: noop, skipped: noop, refillIfNeeded: noop, playing: () => false }, Book: { playing: () => false, active: () => false, close: noop },
@@ -143,7 +143,7 @@ const tests = {
   },
   'year: the number in the open settings follows a comparison and a cleared history'() {
     const { w } = browser(true), el = { textContent: '' }, sec = Math.floor(Date.now() / 1000), y = new Date().getFullYear();
-    w.T = (s, p) => s.replace('{n}', p ? p.n : ''); w.document.querySelector = (q) => (q === '.year-count' ? el : null);
+    w.T = (s, p) => s.replace('{n}', p ? p.n : ''); w.T.n = (n, one, other) => w.T(n === 1 ? one : other, { n }); w.document.querySelector = (q) => (q === '.year-count' ? el : null);
     w.YearLog.sync({ op: 'put', listens: [['a', sec - 60], ['b', sec - 30]], songs: { a: ['A', 'X', '', '', 0, 9, '', '', ''], b: ['B', 'X', '', '', 0, 9, '', '', ''] } });
     assert.equal(el.textContent, w.YearLog.count(y) + ' Songs in diesem Jahr'); assert.equal(w.YearLog.count(y) + w.YearLog.count(y - 1), 2);
     w.YearLog.sync({ op: 'put', cleared: sec }); assert.equal(el.textContent, '0 Songs in diesem Jahr');

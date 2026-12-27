@@ -326,14 +326,16 @@ var Player = (function () {
   // Welche Formate dieser TV nicht im Original abspielt, merkt er sich: Songs davon kommen gleich als MP3, ohne Wartezeit.
   // Erst nach zwei bestätigten Fällen (das Original hing, MP3 lief) – ein Netzwerkaussetzer soll kein Format sperren.
   function fmtKey(s) { return (s.suffix || '').toLowerCase() + ((+s.bitDepth > 16 || +s.samplingRate > 48000) ? '|hd' : ''); }
-  function badFormats() { return U.store.get('badFormats', {}) || {}; }
+  // On a computer only until it is closed: Chromium plays nearly everything, and what once went wrong there was the network
+  var badHere = {};
+  function badFormats() { return U.desktop ? badHere : U.store.get('badFormats', {}) || {}; }
   function knownBad(s) { return !!s && !!s.suffix && fmtKey(s).indexOf('mp3') !== 0 && (badFormats()[fmtKey(s)] || 0) >= 2; }
   var learnFor = null; // Song-ID: läuft er jetzt als MP3, nachdem das Original hing, ist das Format als schlecht bestätigt
   function learn(s) {
     if (!s || !s.suffix || fmtKey(s).indexOf('mp3') === 0) return;
     var b = badFormats(), k = fmtKey(s);
     b[k] = (b[k] || 0) + 1;
-    U.store.set('badFormats', b);
+    if (!U.desktop) U.store.set('badFormats', b);
     // Neutral gehalten, ohne Worte: so sieht man, welches Format hängt
     U.toast(k.toUpperCase().replace('|HD', ' (Hi-Res)') + ' → MP3', 4000);
   }
@@ -349,7 +351,7 @@ var Player = (function () {
     var cur = current();
     if (!cur || station || transcoding()) return false;
     fallbackId = cur.id;
-    learnFor = noLearn ? null : cur.id; // the song already played as original: the format is fine, don't count it
+    learnFor = noLearn || outageId === cur.id ? null : cur.id; // the song already played as original: the format is fine, don't count it
     var at = Math.floor(pendingSeek || position());
     offset = at > 1 ? at : 0;
     pendingSeek = 0;
@@ -369,9 +371,29 @@ var Player = (function () {
       if (el !== audio || station || !s || s.id !== id || transcoding()) return;
       if ((el.currentTime || 0) > 0.5 || (el.paused && el.readyState >= 2)) return; // läuft, oder wurde angehalten
       if (playedId === id) return; // a reload mid-song that waits for the network: not a format problem (stall watch takes it)
-      console.warn('Kein Ton nach 5 s – als MP3 neu versucht');
-      retryAsMp3();
+      ifServerAnswers(s, function () {
+        if (el !== audio || (el.currentTime || 0) > 0.5 || transcoding()) return;
+        console.warn('Kein Ton nach 5 s – als MP3 neu versucht');
+        retryAsMp3();
+      });
     }, 5000);
+  }
+
+  // A song that doesn't start: is it the song, or is the server gone? Only a server that answers tells something about the song.
+  // Without this check an outage skipped through the queue and marked FLAC as a format that doesn't play here.
+  var againId = null, outageId = null; // tried a second time as the original / the server was gone while this song should start
+  function ifServerAnswers(s, then) {
+    var src = audio.src;
+    API.ping().then(then_, function (e) { if (e && e.code != null) then_(); else gone(); }); // a code: it did answer
+    function still() { return current() === s && audio.src === src && !station && !rm; }
+    function then_() { if (still()) then(); }
+    function gone() {
+      if (!still() || audio.currentTime > 0.5) return;
+      outageId = s.id;
+      if (resumeAfterBreak('error')) return;
+      haltAt(position());
+      U.toast(T('Server nicht erreichbar'));
+    }
   }
 
   // ---- The stream breaks off mid-song (mobile data, Wi-Fi handover, server restart): continue at the same spot instead
@@ -426,7 +448,7 @@ var Player = (function () {
   function load(startAt, autoplay, resume) {
     var s = current();
     if (!s) return;
-    if (!resume) clearTimeout(brk.timer);
+    if (!resume) { clearTimeout(brk.timer); againId = outageId = null; }
     if (!xfStarting) stopFade();
     // Der Song lief am TV bis zum Ende aus: der nächste bleibt stumm, bis er läuft, und kommt dann hoch
     if (dip.keep) { dip.keep = false; if (autoplay !== false && dip.mode === 'out') setDip('wait'); else setDip('idle'); }
@@ -474,7 +496,7 @@ var Player = (function () {
     } else {
       original = null;
       addedEnd = 0; queue = songs.slice();
-      index = Math.min(start, queue.length - 1);
+      index = Math.max(0, Math.min(start, queue.length - 1));
     }
     errorStreak = 0;
     load((opts && opts.at) || 0, true); // vom iPhone herübergeholt: an derselben Stelle weiter
@@ -554,7 +576,7 @@ var Player = (function () {
   }
 
   function jump(i) {
-    if (i < 0 || i >= queue.length) return;
+    if (!(i >= 0 && i < queue.length)) return; // also not a number: a broken command from a phone
     if (rm) return rSend({ cmd: 'jump', index: i + rOffset });
     starts++;
     index = i; load(0, true); emit('queue', queue);
@@ -632,7 +654,7 @@ var Player = (function () {
     stopFade();
     if (station) { if (audio.paused) playStation(station); else audio.pause(); return; }
     if (!current()) return;
-    if (!audio.src) { load(freshPos(), true); return; }
+    if (!audio.src) { load(pendingSeek || freshPos(), true); return; }
     if (audio.paused && audio.error) { load(position(), true); return; } // the stream had failed: reload at the same spot
     if (audio.paused) audio.play(); else audio.pause();
   }
@@ -645,7 +667,7 @@ var Player = (function () {
     audio.pause();
     audio.removeAttribute('src');
     try { audio.load(); } catch (e) { /* egal */ }
-    endSmart(); queue = []; original = null; index = -1;
+    endSmart(); queue = []; original = null; index = -1; pendingSeek = 0;
     emit('track', null); emit('queue', queue); emit('state');
     persist();
   }
@@ -656,6 +678,8 @@ var Player = (function () {
     stopFade();
     var d = duration();
     sec = Math.max(0, d ? Math.min(sec, d - 1) : sec);
+    // Nothing loaded yet (just started): play begins at the new spot
+    if (!audio.src) { if (current()) { pendingSeek = sec; savePos(Math.floor(sec)); emit('time'); } return; }
     if (transcoding()) {
       var wasPaused = audio.paused, counted = scrobbled;
       load(sec, !wasPaused);
@@ -927,6 +951,7 @@ var Player = (function () {
       audio.removeAttribute('src');
       try { audio.load(); } catch (e) { /* egal */ }
       savePos(Math.floor(offer.pos), parseDate(offer.changed) || Date.now());
+      offset = 0; pendingSeek = offer.pos;
       U.ustore.set('changed', parseDate(offer.changed));
       persistNow(true);
       emit('track', current());
@@ -947,7 +972,7 @@ var Player = (function () {
     audio.pause();
     audio.removeAttribute('src');
     try { audio.load(); } catch (e) { /* egal */ }
-    endSmart(); queue = []; original = null; index = -1; offset = 0;
+    endSmart(); queue = []; original = null; index = -1; offset = 0; pendingSeek = 0;
     station = null; stationSeq++; context = null; setSleep(0);
     emit('track', null); emit('queue', queue); emit('state');
   }
@@ -963,6 +988,7 @@ var Player = (function () {
     if (smart && Array.isArray(sm)) sm.forEach(function (id) { smartIds[id] = true; });
     context = U.ustore.get('context', null);
     if (index >= queue.length) index = queue.length ? 0 : -1;
+    pendingSeek = current() ? freshPos() : 0; // shown until play, instead of 0:00
     if (current()) { emit('track', current()); emit('queue', queue); emit('mode'); }
   }
 
@@ -1078,6 +1104,7 @@ var Player = (function () {
     var b = rSaved; rSaved = null;
     addedEnd = 0; queue = b ? b.queue : []; original = b ? b.original : null; index = b ? b.index : -1;
     shuffleOn = b ? b.shuffle : false; repeat = b ? b.repeat : 'off'; context = b ? b.context : null; station = null;
+    offset = 0; pendingSeek = current() ? freshPos() : 0; // what played here is paused where it was, and shows that
     DJ.reload();
     if (!quiet) { emit('track', current()); emit('queue', queue); emit('mode'); emit('state'); emit('time'); }
   }
@@ -1145,6 +1172,14 @@ var Player = (function () {
         return;
       }
       if (played && resumeAfterBreak('error')) return;
+      var s1 = current();
+      ifServerAnswers(s1, function () {
+        // The server may have come back just now: once more as the original before the format gets the blame
+        if (!played && !transcoding() && againId !== s1.id) { againId = s1.id; load(position(), true, true); return; }
+        failed(code, played);
+      });
+    });
+    function failed(code, played) {
       // Ein Format, das der TV nicht abspielt (z. B. ALAC, Opus): einmal vom Server als MP3 umwandeln lassen, an derselben Stelle
       if (retryAsMp3(played)) return;
       // Still failing mid-song (network down for longer): stop at the spot instead of skipping through songs that fail too
@@ -1154,7 +1189,7 @@ var Player = (function () {
       if (errorStreak < 4 && queue.length > 1) setTimeout(function () { next(true); }, 1200);
       else { try { audio.pause(); } catch (e) { /* egal */ } }
       emit('state');
-    });
+    }
   });
 
   return {

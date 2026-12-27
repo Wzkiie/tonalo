@@ -51,7 +51,7 @@ var YearLog = (function () {
     if (!saveTimer) saveTimer = setTimeout(flush, 5000);
     showCount();
   }
-  function label() { return T('{n} Songs in diesem Jahr', { n: count(new Date().getFullYear()) }); }
+  function label() { return T.n(count(new Date().getFullYear()), '{n} Song in diesem Jahr', '{n} Songs in diesem Jahr'); }
   function showCount() {
     var el = U.desktop && U.$('.year-count');
     if (el) el.textContent = label();

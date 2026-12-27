@@ -87,7 +87,13 @@
       "category": "public.app-category.music",
       "identity": "-",
       "artifactName": "Tonalo-${version}-mac-${arch}.${ext}",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Your iPhone, your TV and other computers in your home network find Tonalo this way, so you can play music here and control it.",
+        "NSBonjourServices": [
+          "_tonalo._tcp"
+        ]
+      }
     },
     "dmg": {
       "title": "Tonalo ${version}"
