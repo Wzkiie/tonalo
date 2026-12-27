@@ -122,8 +122,17 @@ var Nav = (function () {
     return bestEl;
   }
 
+  // Rows scrolled out of a .nav-clip list still have a place on the page, under the buttons below it: from outside the list
+  // they are no target
+  function clipped(el) {
+    var box = el.closest('.nav-clip');
+    if (!box || box.contains(current)) return false;
+    var r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), mid = r.top + r.height / 2;
+    return mid < b.top || mid > b.bottom;
+  }
+
   function move(dir) {
-    var list = focusables();
+    var list = focusables().filter(function (el) { return !clipped(el); });
     if (!list.length) return false;
     if (!current || list.indexOf(current) < 0) { focus(preferred(list)); return true; }
     // Reihenfolge: erst im eigenen Bereich (data-region) bleiben, dann bei ▲▼ den Mini-Player

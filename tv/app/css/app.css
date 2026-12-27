@@ -283,6 +283,8 @@ html.desktop .card-pin, .card.focused .card-pin, .card-pin.on { display: flex; }
 .np-right { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
 .np-panel-title { font-size: 24px; font-weight: 700; margin-bottom: 18px; color: rgba(255,255,255,.85); }
 .np-lyrics { flex: 1; min-height: 0; overflow: hidden; }
+.np-lyrics.nav-clip:not(.mode-lyrics) { overflow-y: auto; }
+.np-lyrics.nav-clip::-webkit-scrollbar { width: 0; }
 .np-lyrics.mode-lyrics { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 80%, transparent 100%); }
 .lyrics-inner { padding: 60px 0 260px; }
 .lyric { font-size: 46px; font-weight: 800; letter-spacing: -.8px; line-height: 1.35; margin-bottom: 10px; color: rgba(255,255,255,.95); transition: color .3s; }

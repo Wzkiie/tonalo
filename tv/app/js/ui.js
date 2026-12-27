@@ -316,8 +316,8 @@ var UI = (function () {
       var playing = Player.current() && Player.current().id === s.id;
       var num = opts.numbers === 'track' ? (s.track || i + 1) : i + 1;
       var openMenu = function () { Menus.song(s, opts.menuExtra ? opts.menuExtra(i) : null); };
-      // On the PC a list can be sorted: what plays follows the order on screen
-      var play = function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, U.desktop ? songs.indexOf(s) : i); };
+      // A list can be sorted: what plays follows the order on screen
+      var play = function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, U.desktop || opts.sortable ? songs.indexOf(s) : i); };
       var row = h('button.track.focusable' + (playing ? '.playing' : ''),
         { onclick: function (e) { if (!U.desktop || !Handling.click(e, row)) play(); }, dataset: { id: s.id } },
         h('span.t-num', null, h('span', { text: num }), Icon.el('play', 24, 'play'), Icon.el('bars', 24, 'eq')),
@@ -332,7 +332,8 @@ var UI = (function () {
         h('span.t-heart', null, heartIcon(s.starred)),
         h('span.t-dur', { text: U.fmtTime(s.duration) })
       );
-      if (U.desktop) { row._song = s; row._i = i; row._list = list; row._play = play; }
+      row._song = s;
+      if (U.desktop) { row._i = i; row._list = list; row._play = play; }
       row.addEventListener('options', function () { if (U.desktop) Handling.menu(row, openMenu); else openMenu(); });
       // Am PC: ein Klick auf das Herz nimmt den Song aus den Favoriten oder fügt ihn hinzu, ohne ihn abzuspielen
       if (U.desktop) {
@@ -348,7 +349,53 @@ var UI = (function () {
     });
     if (!songs.length) list.appendChild(h('div.empty', { text: T('Keine Songs.') }));
     if (U.desktop) Handling.list(list, songs, opts);
+    else if (opts.sortable && opts.bar && songs.length > 1) sorting(list, songs, opts);
     return list;
+  }
+
+  // Sorting on the TV: a button in the action bar (on the PC the column heads do it, see handling.js). The array itself is put
+  // in order, so the big play button and "next song" follow what is on screen
+  function sorting(list, songs, opts) {
+    var original = songs.slice(), now = (U.ustore.get('sort', {}) || {})[opts.sortable] || null;
+    var rows = new Map(), collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    U.$$('.track', list).forEach(function (r) { rows.set(r._song, r); });
+    var btn = iconBtn('reorder', choose, T('Sortieren'));
+    function apply() {
+      var order = original.slice();
+      if (now) {
+        var k = now[0], place = new Map();
+        original.forEach(function (s, i) { place.set(s, i); });
+        order.sort(function (a, b) {
+          var v = k === 'duration' ? (a.duration || 0) - (b.duration || 0) : collator.compare(a[k] || '', b[k] || '');
+          return v * now[1] || place.get(a) - place.get(b);
+        });
+      }
+      order.forEach(function (s, i) {
+        songs[i] = s;
+        var r = rows.get(s);
+        U.$('.t-num > span', r).textContent = i + 1;
+        list.appendChild(r.parentNode);
+      });
+      btn.classList.toggle('on', !!now);
+    }
+    function set(next) {
+      now = next;
+      var all = U.ustore.get('sort', {}) || {};
+      if (now) all[opts.sortable] = now; else delete all[opts.sortable];
+      U.ustore.set('sort', all);
+      apply();
+    }
+    function choose() {
+      var items = [{ icon: now ? 'reorder' : 'check', label: T('Ursprüngliche Reihenfolge'), action: function () { set(null); } }];
+      [['title', T('Nach Titel')], ['artist', T('Nach Künstler')], ['album', T('Nach Album')], ['duration', T('Nach Dauer')]].forEach(function (x) {
+        var on = now && now[0] === x[0];
+        items.push({ icon: on ? 'check' : 'reorder', label: x[1] + (on ? now[1] > 0 ? ' ↑' : ' ↓' : ''),
+          action: function () { set([x[0], on ? -now[1] : 1]); } });
+      });
+      modal(null, items, { head: { title: T('Sortieren'), sub: T('Nochmal wählen dreht die Reihenfolge um') } });
+    }
+    opts.bar.appendChild(btn);
+    if (now) apply();
   }
 
   function link(el, id, view) {

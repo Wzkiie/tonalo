@@ -577,7 +577,7 @@ var Views = (function () {
     var context = h('div.np-context');
     var live = h('span.live-badge', { text: 'LIVE' });
     var panelTitle = h('div.np-panel-title');
-    var panel = h('div.np-lyrics');
+    var panel = h('div.np-lyrics.nav-clip');
     var lyricsOn = U.ustore.get('lyricsOn', true);
     var lyrics, lyricsFor = null, activeLine = -1, panelMode = '';
 
@@ -706,8 +706,8 @@ var Views = (function () {
         panelMode = 'queue';
         panel.classList.remove('mode-lyrics');
         var q = Player.queue(), i = Player.index();
-        // The TV has room for six; with a mouse the list scrolls
-        var upcoming = q.slice(i + 1, i + (U.desktop ? 61 : 7));
+        // The list scrolls; on the TV it stays shorter, every step is a press on the remote
+        var upcoming = q.slice(i + 1, i + (U.desktop ? 61 : 31));
         panelTitle.textContent = upcoming.length ? T('Als Nächstes') : '';
         if (upcoming.length) {
           var list = UI.trackList(upcoming, { showCover: true, header: false, onPlay: function (k) { Player.jump(i + 1 + k); } });
@@ -958,28 +958,26 @@ var Views = (function () {
     var infoText = h('div.setting-desc', { text: cfg.url });
     API.ping().then(function (r) { infoText.textContent = cfg.url + ' • ' + (r.type || 'Subsonic') + ' ' + (r.serverVersion || ''); }).catch(function () { });
     el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Angemeldet als {name}', { name: cfg.user }) }), infoText)));
-    if (U.desktop) {
-      // Verbindung prüfen und Server ändern, ohne das Konto zu verlieren
-      var statusText = h('div.setting-desc', { text: T('Noch nicht geprüft') });
-      var checkNo = 0;
-      function check() {
-        var my = ++checkNo;
-        statusText.className = 'setting-desc'; statusText.textContent = T('Prüfe …');
-        var t0 = Date.now();
-        API.ping().then(function (r) {
-          if (my !== checkNo) return;
-          statusText.className = 'setting-desc ok';
-          statusText.textContent = T('Verbunden · {ms} ms', { ms: Date.now() - t0 }) + ' · ' + (r.type || 'Subsonic') + ' ' + (r.serverVersion || '');
-        }).catch(function (e) {
-          if (my !== checkNo) return;
-          statusText.className = 'setting-desc bad';
-          statusText.textContent = T('Verbindung fehlgeschlagen: {msg}', { msg: e.message });
-        });
-      }
-      el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Verbindung') }), statusText),
-        h('div.nav-container', null, UI.button(T('Verbindung testen'), check, 'outline', 'refresh'))));
-      check();
+    // Check the connection: without it, a server that does not answer shows nothing here
+    var statusText = h('div.setting-desc', { text: T('Noch nicht geprüft') });
+    var checkNo = 0;
+    function check() {
+      var my = ++checkNo;
+      statusText.className = 'setting-desc'; statusText.textContent = T('Prüfe …');
+      var t0 = Date.now();
+      API.ping().then(function (r) {
+        if (my !== checkNo) return;
+        statusText.className = 'setting-desc ok';
+        statusText.textContent = T('Verbunden · {ms} ms', { ms: Date.now() - t0 }) + ' · ' + (r.type || 'Subsonic') + ' ' + (r.serverVersion || '');
+      }).catch(function (e) {
+        if (my !== checkNo) return;
+        statusText.className = 'setting-desc bad';
+        statusText.textContent = T('Verbindung fehlgeschlagen: {msg}', { msg: e.message });
+      });
     }
+    el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Verbindung') }), statusText),
+      h('div.nav-container', null, UI.button(T('Verbindung testen'), check, 'outline', 'refresh'))));
+    check();
     el.appendChild(h('div.settings-actions.nav-container', null,
       U.desktop ? UI.button(T('Server ändern'), App.editServer, 'primary', 'edit') : null,
       UI.button(T('Benutzer wechseln'), App.showUsers, U.desktop ? 'outline' : 'primary', 'swap'),
