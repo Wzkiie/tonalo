@@ -96,3 +96,27 @@
 
 /* ---------- Settings ---------- */
 .topbar .settings-nav { margin: 0 0 14px; }
+
+/* ---------- Connected devices ---------- */
+.topbar .tb-link { max-width: 250px; padding: 0 22px 0 18px; font-size: 22px; font-weight: 600; background: rgba(0,0,0,.45); color: #fff; }
+.topbar .tb-link .ic { width: 26px; height: 26px; margin-right: 12px; color: var(--accent); }
+.tb-link span { min-width: 0; }
+.tb-link b { flex: none; margin-left: 12px; padding: 2px 10px; border-radius: 14px; font-size: 18px; background: rgba(255,255,255,.18); }
+.topbar #nav-user { max-width: 230px; }
+.np-devices { position: absolute; left: 0; top: 0; display: flex; }
+.np-music .np-context:not(:empty) + .np-devices { top: 46px; }
+.np-device { display: flex; align-items: center; height: 48px; max-width: 340px; padding: 0 20px 0 16px; margin-right: 12px; border-radius: 24px; font-size: 20px; font-weight: 600; background: rgba(0,0,0,.5); color: #fff; }
+.np-device .ic { width: 24px; height: 24px; margin-right: 12px; color: var(--accent); }
+.np-device .ellipsis { min-width: 0; }
+.np-music.with-panel .np-devices { max-width: 1010px; }
+.np.dark .np-devices { opacity: .5; }
+
+/* The code for pairing, to be read from the sofa */
+.topbar .modal.pair-code { width: 940px; padding: 20px 20px 34px; border-radius: 18px; }
+.topbar .pair-code .modal-head { display: block; padding: 50px 60px 34px; margin: 0; border: 0; text-align: center; }
+.topbar .pair-code .mh-title { font-size: 150px; line-height: 1.1; letter-spacing: 14px; margin-right: -14px; font-variant-numeric: tabular-nums; }
+.topbar .pair-code .mh-sub { font-size: 27px; line-height: 1.45; margin-top: 24px; }
+.topbar .pair-code .modal-list { display: flex; justify-content: center; padding: 4px; }
+.topbar .pair-code .modal-item { width: auto; padding: 16px 34px; border-radius: 34px; background: #3a3a3a; }
+
+.topbar #toast { bottom: 90px; background: #fff; color: #121212; border-radius: 30px; }

@@ -81,6 +81,7 @@ var Link = (function () {
       box.appendChild(U.h('div.lc-row', null, Icon.el(computer ? 'laptop' : 'phone'), U.h('span.ellipsis', { text: name })));
     });
     el.classList.toggle('hidden', !rows.length);
+    if (!U.desktop) TV.linked(list || []);
   }
 
   function showCode(code, name, guest, via) {

@@ -11,7 +11,8 @@ var TV = (function () {
   var lib = h('button.nav-item.focusable', { onclick: function () { App.go(last, null, { root: true }); } }, Icon.el('library'), h('span', { 'data-i18n': '', text: 'Bibliothek' }));
   var last = 'playlists';
   var mid = h('div.tb-mid.nav-container', null, item('home'), item('search'), lib);
-  var right = h('div.tb-right.nav-container', null, U.$('#nav-user'), item('settings'));
+  var linkBtn = h('button.nav-item.tb-link.focusable.hidden', { onclick: showDevices });
+  var right = h('div.tb-right.nav-container', null, linkBtn, U.$('#nav-user'), item('settings'));
   var tabs = h('div.tb-lib.nav-container', null, LIBRARY.map(item));
   // The panels stay in the page, out of sight: app.js looks for what is in them
   var old = h('div.hidden', null, [].slice.call(bar.children));
@@ -47,6 +48,32 @@ var TV = (function () {
     main.classList.toggle('scrolled', e.view.el.scrollTop > 30);
     lib.classList.toggle('here', !!active);
     if (active) tabs._lastFocused = active;
+    // One row for all players that are open on the way back
+    var ctx = e.name === 'nowplaying' && U.$('.np-context', e.view.el);
+    if (ctx) ctx.parentNode.insertBefore(npDevices, ctx.nextSibling);
+  }
+
+  // ---------------- Connected devices: one pill in the bar, one for each in the player. One's own before the guests of the jukebox
+  var devices = [], npDevices = h('div.np-devices');
+  function deviceIcon(d) { return /mac|pc|laptop|book|desktop|windows/i.test(d.device) && !/iphone|ipad/i.test(d.device) ? 'laptop' : 'phone'; }
+  function deviceLabel(d) { return d.guest ? T('{name} (Gast)', { name: d.device }) : d.device; }
+  function linked(list) {
+    var had = Nav.current() === linkBtn;
+    devices = list.filter(function (d) { return d && d.device; }).sort(function (a, b) { return (a.guest ? 1 : 0) - (b.guest ? 1 : 0); });
+    linkBtn.innerHTML = '';
+    linkBtn.classList.toggle('hidden', !devices.length);
+    npDevices.innerHTML = '';
+    if (!devices.length) { if (had) Nav.focus(U.$('#nav-user')); return; }
+    linkBtn.title = T('Verbunden');
+    linkBtn.appendChild(Icon.el(deviceIcon(devices[0])));
+    linkBtn.appendChild(h('span.ellipsis', { text: devices[0].device }));
+    if (devices.length > 1) linkBtn.appendChild(h('b', { text: '+' + (devices.length - 1) }));
+    devices.slice(0, 3).forEach(function (d) { npDevices.appendChild(h('span.np-device', null, Icon.el(deviceIcon(d)), h('span.ellipsis', { text: deviceLabel(d) }))); });
+    if (devices.length > 3) npDevices.appendChild(h('span.np-device', null, h('span', { text: '+' + (devices.length - 3) })));
+  }
+  function showDevices() {
+    UI.modal(null, devices.map(function (d) { return { icon: deviceIcon(d), label: deviceLabel(d) }; })
+      .concat({ icon: 'settings', label: T('Einstellungen'), action: function () { tab = 'iPhone'; App.go('settings', null, { root: true }); } }), { head: { title: T('Verbunden') } });
   }
 
   // ---------------- Home: the tile the remote is on fills the top of the page, name on the left and cover on the right
@@ -115,12 +142,13 @@ var TV = (function () {
     });
     el.insertBefore(tabs, title.nextSibling);
     groups.forEach(function (g) { el.insertBefore(g, U.$('.version', el)); });
+    if (typeof tab === 'string') tab = Math.max(0, [].map.call(tabs.children, function (c) { return c.textContent; }).indexOf(T(tab)));
     show(Math.min(tab, groups.length - 1));
   }
 
   return {
-    settings: settings, homeHead: homeHead, playlistRow: playlistRow, view: view,
+    settings: settings, homeHead: homeHead, playlistRow: playlistRow, view: view, linked: linked,
     // Another account or a fresh start
-    start: function () { tab = 0; last = 'playlists'; }
+    start: function () { tab = 0; last = 'playlists'; linked([]); }
   };
 })();
