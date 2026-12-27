@@ -160,7 +160,9 @@ var Nav = (function () {
     }
     // Beim Wechsel in einen anderen Container: zuletzt fokussiertes Element dort wiederherstellen
     var tc = containerOf(target);
-    if (tc && tc !== containerOf(current) && tc._lastFocused && tc.contains(tc._lastFocused) &&
+    // (along the bar at the top left and right go to the neighbour)
+    var along = (dir === 'left' || dir === 'right') && region === 'sidebar' && document.documentElement.classList.contains('topbar');
+    if (tc && !along && tc !== containerOf(current) && tc._lastFocused && tc.contains(tc._lastFocused) &&
         list.indexOf(tc._lastFocused) >= 0 && !tc.hasAttribute('data-no-remember')) {
       target = tc._lastFocused;
     }

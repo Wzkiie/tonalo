@@ -18,7 +18,25 @@ var TV = (function () {
   var old = h('div.hidden', null, [].slice.call(bar.children));
   mini.removeAttribute('data-region');
   U.$$('.nav-fallback', mini).forEach(function (x) { x.classList.remove('nav-fallback'); });
-  U.$('#mp-info').appendChild(Icon.el('play'));
+  // Moving bars while it plays, the line below shows how far it is, a new song slides in
+  U.$('#mp-info').appendChild(h('span.mp-eq', null, h('i'), h('i'), h('i'), h('i')));
+  U.$('#mp-info').appendChild(U.$('.mp-progress', mini));
+  var chipSong = null;
+  function chipState() {
+    var book = App.bookMode(), s = Player.current(), st = Player.station();
+    mini.classList.toggle('playing', book ? Book.playing() : !!(s || st) && !Player.paused());
+    var key = book ? 'b' + Book.itemId() : st ? 'r' + st.name : s ? s.id : null;
+    if (key === chipSong) return;
+    var first = chipSong === null;
+    chipSong = key;
+    if (first) return;
+    var info = U.$('#mp-info');
+    info.classList.remove('fresh');
+    void info.offsetWidth; // starts the animation again
+    info.classList.add('fresh');
+  }
+  ['track', 'state', 'queue'].forEach(function (evt) { Player.on(evt, chipState); });
+  ['track', 'state'].forEach(function (evt) { Book.on(evt, chipState); });
   [mini, mid, right, tabs, old].forEach(function (x) { bar.appendChild(x); });
   document.documentElement.classList.add('topbar');
 
