@@ -14,25 +14,65 @@ struct AppRelease: Identifiable {
         let text: LocalizedStringKey
         /// A small live picture of the feature instead of the plain symbol
         var visual: Visual? = nil
+        /// Details below the text, one line each
+        var points: [Point] = []
+        /// Small enough to share the last page with the others like it
+        var small = false
         var id: String { icon + "\(title)" }
     }
 
-    enum Visual { case dj, devices, playing, refresh }
+    struct Point { let icon: String; let text: LocalizedStringKey }
+
+    enum Visual { case dj, devices, playing, refresh, heal, pace, sleep, episodes, years, months }
+
+    /// These get a page of their own, the small ones share the last.
+    var big: [Item] { items.filter { !$0.small } }
+    var small: [Item] { items.filter(\.small) }
 }
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
         AppRelease(version: "26.4", items: [
+            .init(icon: "waveform.path.ecg", color: .teal, title: "Audiobooks that keep going",
+                  text: "A damaged file or a lost connection no longer simply ends your audiobook. Tonalo helps itself.",
+                  visual: .heal, points: [
+                    .init(icon: "forward.fill", text: "Skips the damaged spot and tells you where it is"),
+                    .init(icon: "wifi", text: "Waits for the connection and plays on by itself"),
+                    .init(icon: "server.rack", text: "Gets a converted version from your server if nothing else helps"),
+                  ]),
+            .init(icon: "book.fill", color: .orange, title: "Every book at its own pace",
+                  text: "Slow for the thriller, fast for the textbook: every book and podcast can remember its own speed.",
+                  visual: .pace, points: [
+                    .init(icon: "gobackward", text: "Back 5 to 30 seconds after a break, so you find your way in again"),
+                    .init(icon: "forward.end.fill", text: "The next podcast episode starts by itself"),
+                    .init(icon: "gearshape.fill", text: "Switch on what you like in Settings, under Audiobooks & Podcasts"),
+                  ]),
+            .init(icon: "moon.stars.fill", color: .indigo, title: "Drift off gently",
+                  text: "The sleep timer now slowly turns the sound down before it stops.",
+                  visual: .sleep, points: [
+                    .init(icon: "hand.tap.fill", text: "Choose your usual time, then one tap on the moon is enough"),
+                    .init(icon: "clock.fill", text: "Hold the moon for other times"),
+                  ]),
             .init(icon: "checkmark.circle.fill", color: .blue, title: "Podcasts at a press",
-                  text: "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once."),
+                  text: "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once.",
+                  visual: .episodes, points: [
+                    .init(icon: "server.rack", text: "Your Audiobookshelf server remembers it for all your devices"),
+                  ]),
             .init(icon: "sparkles", color: .purple, title: "A shorter trip through the years",
-                  text: "Your year as a story now shows the ten release years you listened to most, and moves on by itself."),
-            .init(icon: "textformat", color: .orange, title: "Long names glide along",
-                  text: "A title on the Home tiles that needs more than two lines now scrolls."),
+                  text: "Your year as a story now shows the ten release years you listened to most, and moves on by itself.",
+                  visual: .years),
             .init(icon: "calendar", color: .green, title: "Your year in the months you choose",
-                  text: "The months in which Home shows your year are now the same on your iPhone and your paired computer. Needs Tonalo 26.4 there."),
+                  text: "The months in which Home shows your year are now the same on your iPhone and your paired computer. Needs Tonalo 26.4 there.",
+                  visual: .months, points: [
+                    .init(icon: "lock.fill", text: "Encrypted, and only in your home network"),
+                    .init(icon: "clock.arrow.circlepath", text: "The latest choice counts, no matter where you made it"),
+                  ]),
+            .init(icon: "arrow.down.circle.fill", color: .teal, title: "Downloads that tidy up",
+                  text: "Finished audiobooks and episodes can now remove themselves from your iPhone. Switch it on in Settings, under Downloads.", small: true),
+            .init(icon: "textformat", color: .pink, title: "Long names glide along",
+                  text: "A title on the Home tiles that needs more than two lines now scrolls.", small: true),
             .init(icon: "number", color: .blue, title: "One version number everywhere",
-                  text: "iPhone, TV, Windows and Mac now share one number: the year, then the release."),
+                  text: "iPhone, TV, Windows and Mac now share one number: the year, then the release.", small: true),
         ]),
         AppRelease(version: "1.7.0", items: [
             .init(icon: "sparkles", color: .purple, title: "A DJ that listens to you",
@@ -202,10 +242,10 @@ struct WhatsNewSheet: View {
     @State private var page = 0
     @State private var showAll = false
 
-    /// Page 0 is the welcome, the rest are the items
-    private var count: Int { release.items.count + 1 }
+    /// Page 0 is the welcome, then the big items, then the small ones together
+    private var count: Int { release.big.count + 1 + (release.small.isEmpty ? 0 : 1) }
     private var last: Bool { page == count - 1 }
-    private var color: Color { page == 0 ? Color.accent : release.items[page - 1].color }
+    private var color: Color { (1...release.big.count).contains(page) ? release.big[page - 1].color : Color.accent }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -224,11 +264,17 @@ struct WhatsNewSheet: View {
                     .contentShape(Rectangle())
                     .onTapGesture { next() }
                     .tag(0)
-                ForEach(Array(release.items.enumerated()), id: \.element.id) { i, item in
+                ForEach(Array(release.big.enumerated()), id: \.element.id) { i, item in
                     WhatsNewPage(item: item, shown: page == i + 1)
                         .contentShape(Rectangle())
                         .onTapGesture { next() }
                         .tag(i + 1)
+                }
+                if !release.small.isEmpty {
+                    WhatsNewSmall(items: release.small, shown: page == count - 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { next() }
+                        .tag(count - 1)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -239,7 +285,8 @@ struct WhatsNewSheet: View {
                 }
             }
             .animation(.spring(duration: 0.35), value: page)
-            .padding(.bottom, 22)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
             Button { next() } label: {
                 Text(last ? "Continue" : "Next").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 16)
             }
@@ -248,14 +295,14 @@ struct WhatsNewSheet: View {
             .tint(color)
             .padding(.horizontal, 28)
             Button { showAll = true } label: {
-                Text("Show changelog").font(.system(size: 16, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-                    .foregroundStyle(.primary)
+                Text("Show changelog").font(.system(size: 15, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(Color.subtle)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 28)
-            .padding(.top, 10)
-            .padding(.bottom, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
         }
         .animation(.easeInOut(duration: 0.25), value: last)
         .background {
@@ -265,6 +312,10 @@ struct WhatsNewSheet: View {
                 .background(Color.canvas)
                 .ignoresSafeArea()
         }
+        .sensoryFeedback(.selection, trigger: page)
+        #if DEBUG
+        .onAppear { page = min(count - 1, UserDefaults.standard.integer(forKey: "whatsNewPage")) } // -whatsNewPage 3 opens there (screenshots)
+        #endif
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showAll) {
             NavigationStack {
@@ -288,10 +339,7 @@ private struct WhatsNewWelcome: View {
     var body: some View {
         VStack(spacing: 22) {
             Spacer(minLength: 0)
-            TonaloLogo(size: 128)
-                .scaleEffect(shown ? 1 : 0.86)
-                .opacity(shown ? 1 : 0.4)
-                .animation(.spring(duration: 0.6, bounce: 0.3), value: shown)
+            WelcomeScene(shown: shown, items: release.items)
             VStack(spacing: 10) {
                 Text("Tonalo was updated").font(.system(size: 30, weight: .bold)).multilineTextAlignment(.center)
                 Text("Version \(release.version)").font(.title3.weight(.medium)).foregroundStyle(Color.accent)
@@ -309,33 +357,129 @@ private struct WhatsNewPage: View {
     let shown: Bool
 
     var body: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 0)
-            Group {
-                switch item.visual {
-                case .dj: DJPreview(shown: shown)
-                case .devices: DevicesPreview(shown: shown, tint: item.color)
-                case .playing: PlayingPreview(shown: shown)
-                case .refresh: RefreshPreview(shown: shown, tint: item.color)
-                case nil:
-                    Image(systemName: item.icon)
-                        .font(.system(size: 52, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 120, height: 120)
-                        .background(item.color.gradient, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-                        .shadow(color: item.color.opacity(0.5), radius: 24, y: 8)
-                        .symbolEffect(.bounce, value: shown)
+        GeometryReader { page in
+            // Smaller phones get a smaller scene, so that the text stays in view
+            let natural = sceneHeight
+            let scale = min(1, page.size.height * (item.points.isEmpty ? 0.6 : 0.42) / natural)
+            ScrollView {
+                VStack(spacing: 20) {
+                    scene
+                        .frame(width: 300, height: natural)
+                        .scaleEffect(scale)
+                        .frame(height: natural * scale)
+                        .padding(.top, 8)
+                    VStack(spacing: 10) {
+                        Text(item.title).font(.system(size: 26, weight: .bold))
+                        Text(item.text).font(.body).foregroundStyle(Color.subtle).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.center)
+                    .modifier(Arrives(shown: shown, order: 0))
+                    if !item.points.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(item.points.indices, id: \.self) { i in
+                                HStack(alignment: .center, spacing: 12) {
+                                    Image(systemName: item.points[i].icon).font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(item.color)
+                                        .frame(width: 32, height: 32)
+                                        .background(item.color.opacity(0.18), in: Circle())
+                                        .accessibilityHidden(true)
+                                    Text(item.points[i].text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                }
+                                .modifier(Arrives(shown: shown, order: i + 1))
+                            }
+                        }
+                    }
                 }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, minHeight: page.size.height)
             }
-            .frame(height: 300)
-            VStack(spacing: 12) {
-                Text(item.title).font(.system(size: 28, weight: .bold))
-                Text(item.text).font(.body).foregroundStyle(Color.subtle).fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
-            Spacer(minLength: 0)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            // Where the text goes on below, it fades out instead of being cut
+            .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14) } }
         }
-        .padding(.horizontal, 32)
+    }
+
+    private var sceneHeight: CGFloat {
+        switch item.visual {
+        case .heal: 200
+        case .months: 190
+        case .pace: 250
+        case .episodes: 260
+        case .sleep: 275
+        default: 300
+        }
+    }
+
+    @ViewBuilder private var scene: some View {
+        switch item.visual {
+        case .dj: DJPreview(shown: shown)
+        case .devices: DevicesPreview(shown: shown, tint: item.color)
+        case .playing: PlayingPreview(shown: shown)
+        case .refresh: RefreshPreview(shown: shown, tint: item.color)
+        case .heal: HealScene(shown: shown, tint: item.color)
+        case .pace: PaceScene(shown: shown)
+        case .sleep: SleepScene(shown: shown)
+        case .episodes: EpisodeScene(shown: shown, tint: item.color)
+        case .years: YearsScene(shown: shown)
+        case .months: MonthsScene(shown: shown, tint: item.color)
+        case nil:
+            Image(systemName: item.icon)
+                .font(.system(size: 52, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 120, height: 120)
+                .background(item.color.gradient, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .shadow(color: item.color.opacity(0.5), radius: 24, y: 8)
+                .symbolEffect(.bounce, value: shown)
+        }
+    }
+}
+
+/// The small things, together on the last page.
+private struct WhatsNewSmall: View {
+    let items: [AppRelease.Item]
+    let shown: Bool
+
+    var body: some View {
+        GeometryReader { page in
+            ScrollView { list.frame(maxWidth: .infinity, minHeight: page.size.height) }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 10) {
+                Text("And also").font(.system(size: 28, weight: .bold))
+                Text("Small things you notice every day.").font(.body).foregroundStyle(Color.subtle)
+            }
+            .modifier(Arrives(shown: shown, order: 0))
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                WhatsNewRow(item: item)
+                    .padding(16)
+                    .background(Color.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .modifier(Arrives(shown: shown, order: i + 1))
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Slides in when its page comes up, one after the other.
+private struct Arrives: ViewModifier {
+    let shown: Bool
+    let order: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 16)
+            .animation(.easeOut(duration: 0.4).delay(shown ? 0.1 + Double(order) * 0.1 : 0), value: shown)
     }
 }
 
@@ -461,6 +605,13 @@ private struct WhatsNewRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.system(size: 17, weight: .semibold))
                 Text(item.text).font(.subheadline).foregroundStyle(Color.subtle).fixedSize(horizontal: false, vertical: true)
+                ForEach(item.points.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: item.points[i].icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(item.color).frame(width: 16)
+                        Text(item.points[i].text).font(.footnote).foregroundStyle(Color.subtle).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 3)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -469,6 +620,8 @@ private struct WhatsNewRow: View {
 
 /// Every version, newest first – from Settings or from the update sheet. All of it open, one after the other.
 struct VersionHistoryView: View {
+    @State private var replay: AppRelease?
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
@@ -483,6 +636,7 @@ struct VersionHistoryView: View {
         .background(Color.canvas)
         .navigationTitle("What's New")
         .navigationBarTitleDisplayMode(.large)
+        .sheet(item: $replay) { WhatsNewSheet(release: $0) }
     }
 
     private func section(_ release: AppRelease, newest: Bool) -> some View {
@@ -496,6 +650,14 @@ struct VersionHistoryView: View {
                         .background(Color.accent.opacity(0.16), in: Capsule())
                 }
                 Spacer(minLength: 0)
+                if release.items.contains(where: { $0.visual != nil }) {
+                    Button { replay = release } label: {
+                        Label("Play", systemImage: "play.fill").font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(Color.white.opacity(0.1), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, 4)
             VStack(alignment: .leading, spacing: 0) {
