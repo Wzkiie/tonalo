@@ -144,6 +144,9 @@ var Nav = (function () {
     else tiers.push(list.filter(function (el) { return !isFb(el); }));
     tiers.push(list);
     if ((dir === 'left' || dir === 'right') && document.documentElement.classList.contains('topbar')) tiers.length = 1;
+    // Left and right end at the edge of a .nav-row, they don't slip into the row above or below
+    var line = (dir === 'left' || dir === 'right') && current.closest('.nav-row');
+    if (line) tiers = [list.filter(function (el) { return line.contains(el); })];
     var target = null;
     for (var t = 0; t < tiers.length && !target; t++) target = best(dir, current, tiers[t]);
     if (!target) {

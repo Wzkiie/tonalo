@@ -76,6 +76,68 @@ var TV = (function () {
       .concat({ icon: 'settings', label: T('Einstellungen'), action: function () { tab = 'iPhone'; App.go('settings', null, { root: true }); } }), { head: { title: T('Verbunden') } });
   }
 
+  // ---------------- The DJ: a sheet over the lower part of the player. It stays open after a choice and shows what comes of it
+  function djPanel() {
+    var m = UI.modal(null, []), box = m.box, root = document.documentElement, timer = 0, shown = null;
+    var title = h('div.dj-title.ellipsis'), busyTag = h('span.dj-wait', { text: T('wählt aus …') }), hint = h('div.dj-hint');
+    var covers = h('div.dj-covers'), tiles = h('div.dj-tiles.nav-container.nav-row'), foot = h('div.dj-foot.nav-container.nav-row');
+    function tile(icon, label, act) {
+      var b = h('button.dj-tile.focusable', { onclick: act }, h('span.dj-ic', null, Icon.el(icon)), h('span.dj-label.ellipsis', { text: label }), Icon.el('check'));
+      tiles.appendChild(b);
+      return b;
+    }
+    function ask(kind, what) { if (DJ.busy()) return; DJ.change(kind, what); update(); }
+    var first = tile('plus', T('Mehr davon'), function () { ask('more'); });
+    tile('shuffle', T('Etwas anderes'), function () { ask('mood'); });
+    // The wish that counts right now is marked, pressing it again takes it back
+    var moods = DJ.moods().map(function (d) {
+      return { id: d.id, el: tile(d.icon, d.label, function () {
+        var on = DJ.wish();
+        if (on && on.id === d.id) { DJ.clearWish(); update(); } else ask('set', d.id);
+      }) };
+    });
+    var own = UI.button(T('Eigener Wunsch …'), function () {
+      close();
+      UI.prompt(T('Wunsch an den DJ'), '', T('Los'), function (text) { DJ.change('wish', text); djPanel(); });
+    }, 'outline', 'edit');
+    var drop = UI.button('', function () { DJ.clearWish(); update(); Nav.focus(own); }, 'outline', 'check');
+    var stop = UI.button(T('DJ beenden'), function () { close(); DJ.stop(); U.toast(T('DJ beendet – die Warteschlange bleibt')); }, 'outline', 'close');
+    [own, drop, stop].forEach(function (b) { foot.appendChild(b); });
+
+    function close() { clearInterval(timer); root.classList.remove('dj-open'); m.close(); }
+    function update() {
+      // Closed with the back key, or another window took its place
+      if (!document.body.contains(box)) { clearInterval(timer); root.classList.remove('dj-open'); return; }
+      if (!DJ.playing() && !DJ.busy()) { close(); return; }
+      var on = DJ.wish(), busy = DJ.busy(), info = DJ.info(), text = !!on && !on.id;
+      title.textContent = DJ.line() || T('Sets aus deiner Bibliothek');
+      box.classList.toggle('busy', busy);
+      hint.textContent = T('Ersetzt die Songs nach dem aktuellen. Wünsche gehen an {host}.', { host: (info && info.host) || DJ.providerName() });
+      moods.forEach(function (x) { x.el.classList.toggle('on', !!on && on.id === x.id); });
+      if (text) U.$('span', drop).textContent = T('Wunsch entfernen: {name}', { name: on.label });
+      drop.classList.toggle('hidden', !text);
+      var i = Player.index(), list = Player.queue().slice(i + 1, i + 6), key = list.map(function (s) { return s.id; }).join(',');
+      if (key === shown) return;
+      shown = key;
+      covers.innerHTML = '';
+      list.forEach(function (s) {
+        covers.appendChild(h('div.dj-song', null, UI.cover(s.coverArt || s.albumId, 300),
+          h('div.dj-st.ellipsis', { text: s.title || '' }), h('div.dj-sa.ellipsis', { text: s.artist || '' })));
+      });
+    }
+
+    box.classList.add('dj-sheet');
+    box.innerHTML = '';
+    box.appendChild(h('div.dj-top', null,
+      h('div.dj-text', null, h('div.dj-badge', null, Icon.el('dj'), h('span', { text: 'DJ' }), busyTag), title, hint), covers));
+    box.appendChild(tiles);
+    box.appendChild(foot);
+    root.classList.add('dj-open');
+    update();
+    timer = setInterval(update, 500);
+    Nav.focus(first);
+  }
+
   // ---------------- Home: the tile the remote is on fills the top of the page, name on the left and cover on the right
   function homeHead(el, greeting) {
     var pic = h('div.hh-pic'), title = h('div.hh-title.ellipsis', { text: greeting }), line = h('div.hh-sub.ellipsis', { text: ' ' }), timer = 0, shown = '';
@@ -147,7 +209,7 @@ var TV = (function () {
   }
 
   return {
-    settings: settings, homeHead: homeHead, playlistRow: playlistRow, view: view, linked: linked,
+    settings: settings, homeHead: homeHead, playlistRow: playlistRow, view: view, linked: linked, djPanel: djPanel,
     // Another account or a fresh start
     start: function () { tab = 0; last = 'playlists'; linked([]); }
   };

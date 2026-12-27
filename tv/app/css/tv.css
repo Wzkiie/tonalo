@@ -120,3 +120,39 @@
 .topbar .pair-code .modal-item { width: auto; padding: 16px 34px; border-radius: 34px; background: #3a3a3a; }
 
 .topbar #toast { bottom: 90px; background: #fff; color: #121212; border-radius: 30px; }
+
+/* ---------- DJ ---------- */
+.dj-open #modal-layer { align-items: flex-end; background: linear-gradient(180deg, rgba(0,0,0,.25) 0, rgba(0,0,0,.6) 45%); }
+.modal.dj-sheet { width: 1920px; max-height: none; padding: 48px 64px 50px; border-radius: 28px 28px 0 0; background: #181818; animation: dj-up .22s ease-out; }
+@keyframes dj-up { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+.dj-top { display: flex; align-items: flex-start; height: 232px; margin-bottom: 34px; }
+.dj-text { flex: 1; min-width: 0; margin-right: 60px; }
+.dj-badge { display: flex; align-items: center; height: 36px; color: var(--accent); font-size: 24px; font-weight: 800; letter-spacing: 2px; }
+.dj-badge .ic { width: 34px; height: 34px; margin-right: 12px; }
+.dj-wait { visibility: hidden; margin-left: 18px; font-size: 21px; font-weight: 600; letter-spacing: 0; animation: dj-pulse 1.2s ease-in-out infinite; }
+.busy .dj-wait { visibility: visible; }
+.dj-title { margin-top: 18px; font-size: 60px; font-weight: 800; letter-spacing: -2px; line-height: 1.2; }
+.dj-hint { margin-top: 14px; font-size: 21px; line-height: 1.4; color: var(--sub); }
+.dj-covers { display: flex; flex: none; transition: opacity .2s; }
+.busy .dj-covers { opacity: .3; }
+.dj-song { width: 160px; margin-left: 20px; }
+.dj-song .cover { width: 160px; padding-top: 160px; border-radius: 6px; }
+.dj-st { margin-top: 12px; font-size: 20px; font-weight: 600; }
+.dj-sa { margin-top: 2px; font-size: 18px; color: var(--sub); }
+.dj-tiles { display: flex; flex-wrap: wrap; margin: 0 -10px 24px; }
+.dj-tile { display: flex; align-items: center; width: 433px; height: 92px; margin: 0 10px 20px; padding-right: 22px; border-radius: 8px; overflow: hidden; background: #2a2a2a; color: #fff; font-size: 26px; font-weight: 700; text-align: left; }
+.dj-ic { flex: none; display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin-right: 24px; background: rgba(255,255,255,.07); color: var(--accent); }
+.dj-ic .ic { width: 36px; height: 36px; }
+.dj-label { flex: 1; min-width: 0; }
+.dj-tile > .ic { display: none; flex: none; width: 30px; height: 30px; margin-left: 12px; }
+.dj-tile.on { background: var(--accent); color: #000; }
+.dj-tile.on .dj-ic { background: rgba(0,0,0,.14); color: #000; }
+.dj-tile.on > .ic { display: block; }
+.dj-tile.focused { background: #464646; box-shadow: 0 0 0 4px var(--ring); }
+.dj-tile.on.focused { background: var(--accent); box-shadow: 0 0 0 4px #181818, 0 0 0 8px var(--ring); }
+.busy .dj-tile:not(.focused) { opacity: .5; }
+.dj-foot { display: flex; align-items: center; }
+.dj-foot .btn { margin-right: 20px; max-width: 760px; }
+.dj-foot .btn span { overflow: hidden; text-overflow: ellipsis; }
+/* What the DJ reports must not cover the buttons */
+.dj-open #toast { top: 60px; bottom: auto; }

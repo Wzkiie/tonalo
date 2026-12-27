@@ -583,7 +583,7 @@ var Views = (function () {
       var s = Player.current(); if (s) Menus.song(s);
     }, T('Mehr'));
     // Der DJ, nur wenn er eingerichtet ist: läuft etwas anderes, übernimmt er ab dem laufenden Song – läuft er selbst, lässt er sich lenken
-    var btnDJ = DJ.ready() ? UI.iconBtn('dj', function () { if (DJ.playing()) { if (U.desktop) Desktop.djPanel(); else djMenu(); } else DJ.takeOver(); }, 'DJ', 'dj-btn') : null;
+    var btnDJ = DJ.ready() ? UI.iconBtn('dj', function () { if (DJ.playing()) { if (U.desktop) Desktop.djPanel(); else TV.djPanel(); } else DJ.takeOver(); }, 'DJ', 'dj-btn') : null;
     var btnSleep = UI.iconBtn('moon', sleepMenu, T('Sleep-Timer'));
     var sleepLabel = h('span.np-sleep-left');
     btnSleep.appendChild(sleepLabel);
@@ -637,25 +637,6 @@ var Views = (function () {
       if (!Player.station()) items.push({ icon: 'clock', label: T('Ende des Songs'), action: function () { Player.setSleep(-1); U.toast(T('Sleep-Timer: Ende des Songs')); } });
       if (left) items.unshift({ icon: 'close', label: T('Sleep-Timer ausschalten'), action: function () { Player.setSleep(0); U.toast(T('Sleep-Timer aus')); } });
       UI.modal(left > 0 ? T('Sleep-Timer · noch {time}', { time: U.fmtTime(left / 1000) }) : left < 0 ? T('Sleep-Timer · Ende des Songs') : T('Sleep-Timer'), items, { menu: true });
-    }
-
-    function djMenu() {
-      var on = DJ.wish(), items = [
-        { icon: 'plus', label: T('Mehr davon'), action: function () { DJ.change('more'); } },
-        { icon: 'shuffle', label: T('Etwas anderes'), action: function () { DJ.change('mood'); } }
-      ];
-      DJ.moods().forEach(function (m) {
-        if (!on || on.id !== m.id) items.push({ icon: m.icon, label: m.label, action: function () { DJ.change('set', m.id); } });
-      });
-      // A wish stays until another one comes – or until it is taken back here
-      if (on) items.push({ icon: 'check', label: T('Wunsch entfernen: {name}', { name: on.label }), action: function () { DJ.clearWish(); U.toast(T('Wunsch entfernt')); } });
-      UI.modal(DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', items.concat([
-        // Ein getippter Wunsch geht wie die anderen an den Anbieter
-        { icon: 'edit', label: T('Eigener Wunsch …'), action: function () {
-          UI.prompt(T('Wunsch an den DJ'), '', T('Los'), function (text) { DJ.change('wish', text); });
-        } },
-        { icon: 'close', label: T('DJ beenden'), action: function () { DJ.stop(); U.toast(T('DJ beendet – die Warteschlange bleibt')); } }
-      ]));
     }
 
     function renderDJ() {
