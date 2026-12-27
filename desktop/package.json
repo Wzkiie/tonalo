@@ -33,6 +33,8 @@
       "transport.js",
       "streamdeck.js",
       "firewall.js",
+      "mac-update.js",
+      "app-icon.js",
       "webos-service.js",
       "web/**",
       "service/**"

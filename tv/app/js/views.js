@@ -63,7 +63,8 @@ var Views = (function () {
     var types = [[T('Zuletzt gespielt'), 'recent'], [T('Neu hinzugefügt'), 'newest'], [T('Häufig gespielt'), 'frequent'], [T('Entdecken'), 'random'], [T('Deine Lieblingsalben'), 'starred']];
     async(el, Promise.all(types.map(function (t) { return API.albumList(t[1], 20).catch(function () { return []; }); })), function (lists) {
       var recent = lists[0];
-      UI.heroBg(el, recent[0] ? API.cover(recent[0].coverArt || recent[0].id, 120) : null, [40, 40, 40]);
+      if (U.desktop) el.insertBefore(h('div.hero-bg.accent'), el.firstChild);
+      else UI.heroBg(el, recent[0] ? API.cover(recent[0].coverArt || recent[0].id, 120) : null, [40, 40, 40]);
       el.appendChild(U.desktop ? h('h1.page-title', { text: greeting() }) : TV.homeHead(el, greeting()));
       if (U.desktop) el.appendChild(YearStory.banner());
       var tiles = [
@@ -962,6 +963,7 @@ var Views = (function () {
       dot.setAttribute('aria-label', T(a[1]));
       dots.appendChild(dot);
     });
+    if (U.desktop) dots.appendChild(Desktop.accentWheel(dots));
     el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Farbe') })), dots));
     el.appendChild(option(T('Startansicht'), null, [['home', T('Start')], ['nowplaying', T('Läuft gerade')], ['albums', T('Alben')]], 'startView'));
 
@@ -1004,7 +1006,7 @@ var Views = (function () {
     el.appendChild(h('div.settings-actions.nav-container', null,
       U.desktop ? UI.button(T('Server ändern'), App.editServer, 'primary', 'edit') : null,
       UI.button(T('Benutzer wechseln'), App.showUsers, U.desktop ? 'outline' : 'primary', 'swap'),
-      UI.button(T('Konto entfernen'), function () { UI.confirm(T(U.desktop ? 'Konto „{name}“ von diesem PC entfernen?' : 'Konto „{name}“ von diesem TV entfernen?', { name: cfg.user }), T('Entfernen'), App.logout, 'trash'); }, 'danger', 'logout'),
+      UI.button(T('Konto entfernen'), function () { UI.confirm(T(U.desktop ? 'Konto „{name}“ von diesem Computer entfernen?' : 'Konto „{name}“ von diesem TV entfernen?', { name: cfg.user }), T('Entfernen'), App.logout, 'trash'); }, 'danger', 'logout'),
       U.desktop ? null : UI.button(T('App beenden'), App.exit, 'outline', 'power')
     ));
 
@@ -1059,14 +1061,14 @@ var Views = (function () {
     var phones = Link.phones();
     el.appendChild(h('div.setting', null, h('div', null,
       h('div.setting-label', { text: phones.length ? phones.map(function (p) { return p.guest ? T('{name} (Gast)', { name: p.device }) : p.device; }).join(', ') : T('Kein iPhone verbunden') }),
-      h('div.setting-desc', { text: T(U.desktop ? 'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den PC auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.' : 'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den TV auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.') }))));
+      h('div.setting-desc', { text: T(U.desktop ? 'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den Computer auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.' : 'In Tonalo auf dem iPhone siehst du, was hier läuft, und kannst Musik für den TV auswählen. Gäste der Jukebox können Songs hinzufügen und überspringen. Verbinden über „Geräte“ in der iPhone-App, Gäste treten über „Jukebox“ bei.') }))));
     if (phones.length) el.appendChild(h('div.settings-actions.nav-container', null,
       UI.button(T('Alle trennen'), function () { Link.forget(); App.reload(); }, 'outline', 'close')));
     if (U.desktop) {
       el.appendChild(Remote.setting());
       var vis = Shell.choice([[true, T('An')], [false, T('Aus')]], Link.visible(), Link.setVisible);
       el.appendChild(h('div.setting', null, h('div', null, h('div.setting-label', { text: T('Im Netzwerk sichtbar') }),
-        h('div.setting-desc', { text: T('Aus: iPhones finden diesen PC nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.') })), vis));
+        h('div.setting-desc', { text: T('Aus: iPhones finden diesen Computer nicht und erreichen ihn nicht – gut in fremden WLANs wie im Hotel oder Café.') })), vis));
     }
 
     if (U.desktop) {

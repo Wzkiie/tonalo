@@ -114,7 +114,7 @@ var App = (function () {
     UI.modal(acc.user, [
       { icon: 'play', label: T('Auswählen'), action: function () { selectAccount(acc); } },
       { icon: 'refresh', label: T('Neu anmelden (Passwort geändert)'), action: function () { showLogin(null, { prefill: acc, adding: true }); } },
-      { icon: 'trash', label: T(U.desktop ? 'Konto von diesem PC entfernen' : 'Konto von diesem TV entfernen'), danger: true, action: function () {
+      { icon: 'trash', label: T(U.desktop ? 'Konto von diesem Computer entfernen' : 'Konto von diesem TV entfernen'), danger: true, action: function () {
         UI.confirm(T('„{name}“ entfernen?', { name: acc.user }), T('Entfernen'), function () { removeAccount(acc); }, 'trash');
       } }
     ]);

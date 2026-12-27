@@ -54,7 +54,7 @@ html.desktop .lib-list .nav-item.active { background: #fff; color: #000; }
 /* The queue lives in the side panel; its full page opens from there */
 html.desktop .lib-list .nav-item[data-view="queue"] { display: none; }
 html.desktop .lib-list .nav-item.lib-row { order: 9; width: 100%; padding: 10px; margin-top: 4px; border-radius: 8px; background: none; font-size: 24px; }
-html.desktop .lib-list .nav-item.lib-row .ic { display: block; box-sizing: border-box; width: 72px; height: 72px; padding: 19px; margin: 0 18px 0 0; border-radius: 6px; background: #1f3d7a; color: var(--accent-hi); }
+html.desktop .lib-list .nav-item.lib-row .ic { display: block; box-sizing: border-box; width: 72px; height: 72px; padding: 19px; margin: 0 18px 0 0; border-radius: 6px; background: var(--accent-deep); color: var(--accent-hi); }
 html.desktop .lib-list { padding-bottom: 0; }
 html.desktop .lib-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px; }
 html.desktop .lib-row { display: flex; align-items: center; width: 100%; padding: 10px; border-radius: 8px; }

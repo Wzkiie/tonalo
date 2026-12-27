@@ -1,5 +1,5 @@
 // Tonalo für Windows: ein Fenster mit der TV-Oberfläche (web/), dazu der Dienst fürs iPhone und Updates von GitHub
-const { app, BrowserWindow, ipcMain, shell, session, safeStorage, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, safeStorage, Menu, Tray, net } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), Module = require('module'), { pathToFileURL } = require('url');
 
 // tv/service/service.js verlangt webOS' "webos-service" – hier bekommt es den Ersatz
@@ -11,7 +11,7 @@ Module._resolveFilename = function (request, ...rest) {
 const ZOOM = 0.6;              // die TV-Oberfläche ist für 3 m Abstand gebaut – am Schreibtisch reicht gut die Hälfte
 const MAC = process.platform === 'darwin';
 let win = null;
-let transport = null;
+let transport = null, icon = null;
 
 // ---------------- Fenster merken (Größe, Position, Zoom)
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
@@ -31,7 +31,7 @@ function createWindow() {
     backgroundColor: '#000000',
     show: false,
     titleBarStyle: 'hidden',
-    ...(MAC ? { trafficLightPosition: { x: 12, y: 8 } } : { titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: 34 } }),
+    ...(MAC ? { trafficLightPosition: { x: 12, y: 8 } } : { titleBarOverlay: { color: icon ? icon.frame() : '#000000', symbolColor: '#ffffff', height: 34 } }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -81,6 +81,7 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 
   win.webContents.on('did-finish-load', () => { if (transport) transport.refresh(); });
+  if (icon) icon.paint();
   win.loadFile(path.join(__dirname, 'web', 'index.html'));
 }
 
@@ -88,13 +89,14 @@ function createWindow() {
 let quitting = false, tray = null;
 const optionsFile = () => path.join(app.getPath('userData'), 'options.json');
 function options() { try { return { keep: false, ...JSON.parse(fs.readFileSync(optionsFile(), 'utf8')) }; } catch (e) { return { keep: false }; } }
+function saveOption(key, value) { try { fs.writeFileSync(optionsFile(), JSON.stringify({ ...options(), [key]: value })); } catch (err) { /* stays as it was */ } }
 function showWindow() { if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 // Windows needs a way back to the hidden window; on the Mac that is the Dock
 function paintTray() {
   const want = !MAC && options().keep;
   if (!want && tray) { tray.destroy(); tray = null; }
   if (!want || tray) return;
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'web', 'icon.png')).resize({ width: 16, height: 16 }));
+  tray = new Tray(icon.tray());
   tray.setToolTip('Tonalo');
   tray.on('click', showWindow);
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Tonalo', click: showWindow }, { type: 'separator' }, { role: 'quit' }]));
@@ -105,7 +107,7 @@ ipcMain.on('app-set', (e, key, on) => {
   if (!fromUs(e)) return;
   if (key === 'login' && LOGIN) app.setLoginItemSettings({ openAtLogin: !!on });
   if (key !== 'keep') return;
-  try { fs.writeFileSync(optionsFile(), JSON.stringify({ keep: !!on })); } catch (err) { /* stays as it was */ }
+  saveOption('keep', !!on);
   paintTray();
 });
 
@@ -263,7 +265,9 @@ function shortError(err) {
 
 function setupUpdater() {
   if (!app.isPackaged) return; // aus dem Quellcode gestartet: nichts zu aktualisieren
-  if (MAC) return; // die Mac-App ist nicht notarisiert, macOS erlaubt ihr kein stilles Update: neue Version von Hand laden
+  setTimeout(check, 5000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+  if (MAC) return; // die Mac-App ist nicht notarisiert, macOS erlaubt ihr kein stilles Update: siehe checkMac
   updater = require('electron-updater').autoUpdater;
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = true;
@@ -273,11 +277,21 @@ function setupUpdater() {
   updater.on('download-progress', (p) => setStatus({ state: 'downloading', version: status.version, percent: p.percent }));
   updater.on('update-downloaded', (info) => setStatus({ state: 'ready', version: info.version }));
   updater.on('error', (err) => setStatus(noWindowsBuild(err) ? { state: 'none' } : { state: 'error', version: status.version, error: shortError(err) }));
-  setTimeout(check, 5000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+}
+
+// macOS: only look for a new version, the download opens in the browser
+let macUrl = '';
+function checkMac() {
+  if (status.state === 'checking') return;
+  setStatus({ state: 'checking' });
+  require('./mac-update.js').find(app, net).then((found) => {
+    macUrl = found ? found.url : '';
+    setStatus(found ? { state: 'available', version: found.version } : { state: 'none' });
+  }).catch((err) => setStatus({ state: 'error', error: shortError(err) }));
 }
 
 function check() {
+  if (MAC) { checkMac(); return; }
   if (!updater) { setStatus({ state: 'none' }); return; }
   if (status.state === 'downloading' || status.state === 'ready') return;
   updater.checkForUpdates().catch((err) => setStatus(noWindowsBuild(err) ? { state: 'none' } : { state: 'error', error: shortError(err) }));
@@ -286,6 +300,7 @@ function check() {
 ipcMain.on('upd-ready', (e) => { if (fromUs(e)) setStatus(status); });
 ipcMain.on('upd-check', (e) => { if (fromUs(e)) check(); });
 ipcMain.on('upd-download', (e) => {
+  if (MAC) { if (fromUs(e) && macUrl) shell.openExternal(macUrl); return; }
   if (fromUs(e) && updater && status.state === 'available') updater.downloadUpdate().catch((err) => setStatus({ state: 'error', error: shortError(err) }));
 });
 // Still installieren und Tonalo danach wieder starten
@@ -300,6 +315,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     if (MAC) macMenu(); else Menu.setApplicationMenu(null);
+    icon = require('./app-icon.js').setupIcon(() => win, fromUs, ipcMain, () => options().accent, (hex) => saveOption('accent', hex));
+    icon.changed = () => { if (tray) tray.setImage(icon.tray()); };
     paintTray();
     // Die App braucht keine Kamera, kein Mikrofon, keinen Standort …
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));

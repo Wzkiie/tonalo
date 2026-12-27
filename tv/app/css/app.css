@@ -12,6 +12,7 @@
   --accent: #5b9dff;
   --accent-hi: #85b6ff;
   --accent-soft: rgba(91,157,255,.22);
+  --accent-deep: #1f3d7a;
   --ring: #fff;
   --sidebar: 320px;
   --mini: 128px;
@@ -192,7 +193,7 @@ html.desktop .card-pin, .card.focused .card-pin, .card-pin.on { display: flex; }
 .shortcut.focused { background: rgba(255,255,255,.2); box-shadow: 0 0 0 3px var(--ring); }
 .tile-art { display: flex; align-items: center; justify-content: center; color: #fff; }
 .tile-art .ic { width: 40px; height: 40px; }
-.tile-art.liked { background: #1f3d7a; color: var(--accent-hi); }
+.tile-art.liked { background: var(--accent-deep); color: var(--accent-hi); }
 .tile-art.mix { background: #2a2a2a; color: var(--accent); }
 .tile-art.queue { background: #503750; }
 .tile-art.dj { background: linear-gradient(135deg, #343a44, #1c1f24); color: var(--accent); }

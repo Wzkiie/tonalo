@@ -220,6 +220,70 @@ var Desktop = (function () {
     return frag;
   }
 
+  // ---------------- Accent colour of one's own: a colour wheel, hue around it and paler towards the middle
+  // Black text lies on the accent and the accent on a dark page: colours too dark for that are lightened, the wheel shows them so
+  function wheelColor(hue, sat) {
+    var c = [5, 3, 1].map(function (n) { var k = (n + hue / 60) % 6; return 1 - sat * Math.max(0, Math.min(k, 4 - k, 1)); });
+    function lum(x) { return x.reduce(function (sum, v, i) { return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }, 0); }
+    while (lum(c) < .25) c = c.map(function (v) { return v + (1 - v) * .04; });
+    return c.map(function (v) { return Math.round(v * 255); });
+  }
+  function toHex(c) { return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
+  // Where a colour lies on the wheel: the closest one, for colours that are not exactly on it
+  function wheelPlace(hex) {
+    var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }), best = { d: Infinity };
+    for (var a = 0; a < 360; a += 3) for (var s = 0; s <= 1.001; s += .04) {
+      var w = wheelColor(a, s), d = Math.pow(w[0] - c[0], 2) + Math.pow(w[1] - c[1], 2) + Math.pow(w[2] - c[2], 2);
+      if (d < best.d) best = { d: d, hue: a, sat: Math.min(1, s) };
+    }
+    return best;
+  }
+  function accentWheel(dots) {
+    var now = App.settings().accent, own = now && !ACCENTS.some(function (x) { return x[0] === now; });
+    var btn = h('button.swatch.wheel.focusable' + (own ? '.active' : ''), { title: T('Eigene Farbe'), onclick: open });
+    btn.setAttribute('aria-label', T('Eigene Farbe'));
+    function open() {
+      var SIZE = 560, R = SIZE / 2, at = wheelPlace(App.settings().accent || ACCENTS[0][0]), hex, dragging = false;
+      var canvas = h('canvas.wheel-disc'), dot = h('span.wheel-dot'), box = h('div.wheel-box', null, canvas, dot);
+      canvas.width = canvas.height = SIZE;
+      var ctx = canvas.getContext('2d'), img = ctx.createImageData(SIZE, SIZE);
+      for (var y = 0; y < SIZE; y++) for (var x = 0; x < SIZE; x++) {
+        var dx = x + .5 - R, dy = y + .5 - R, r = Math.sqrt(dx * dx + dy * dy), i = (y * SIZE + x) * 4;
+        if (r > R) continue;
+        var c = wheelColor((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, r / R);
+        img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = Math.min(1, R - r) * 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      function paint() {
+        hex = toHex(wheelColor(at.hue, at.sat));
+        dot.style.left = 50 + 50 * at.sat * Math.cos(at.hue * Math.PI / 180) + '%';
+        dot.style.top = 50 + 50 * at.sat * Math.sin(at.hue * Math.PI / 180) + '%';
+        dot.style.backgroundColor = hex;
+      }
+      function pick(e) {
+        var b = canvas.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * 2 - 1, py = (e.clientY - b.top) / b.height * 2 - 1;
+        at = { hue: (Math.atan2(py, px) * 180 / Math.PI + 360) % 360, sat: Math.min(1, Math.sqrt(px * px + py * py)) };
+        paint();
+        applyAccent(hex, true);
+      }
+      function done() {
+        if (!dragging) return;
+        dragging = false;
+        App.setSetting('accent', hex);
+        U.$$('.swatch', dots).forEach(function (s) { s.classList.toggle('active', s === btn); });
+      }
+      box.addEventListener('pointerdown', function (e) { if (e.button) return; e.preventDefault(); dragging = true; box.setPointerCapture(e.pointerId); pick(e); });
+      box.addEventListener('pointermove', function (e) { if (dragging) pick(e); });
+      box.addEventListener('pointerup', done);
+      box.addEventListener('pointercancel', done);
+      paint();
+      UI.modal(null, [{ label: T('Fertig'), icon: 'check' }], { head: { title: T('Eigene Farbe'), sub: T('Ziehen zum Auswählen') } });
+      var list = U.$('.modal-list');
+      list.insertBefore(box, list.firstChild);
+    }
+    return btn;
+  }
+
   // ---------------- DJ am PC und Mac: ein eigenes Fenster über der Player-Leiste statt der TV-Liste (wie das Blatt am iPhone)
   var djp = null, djpTimer = 0;
   function djpClose() {
@@ -335,7 +399,7 @@ var Desktop = (function () {
     var PROV = [['anthropic', 'Anthropic (Claude)'], ['gemini', 'Google Gemini'], ['ollamaCloud', 'Ollama Cloud'], ['ollama', T('Ollama (eigener Rechner)')]];
     var HINT = { anthropic: 'claude-haiku-5-5', gemini: 'gemini-2.5-flash', ollamaCloud: 'gpt-oss:120b', ollama: 'llama3.1' };
     var prov = (DJ.info() && DJ.info().provider) || 'anthropic';
-    var m = UI.modal(null, [{ label: T('Abbrechen'), icon: 'prev' }], { head: { title: T('KI für den DJ'), sub: T('Der Schlüssel wird auf diesem PC verschlüsselt gespeichert und geht nur an den Anbieter.') } });
+    var m = UI.modal(null, [{ label: T('Abbrechen'), icon: 'prev' }], { head: { title: T('KI für den DJ'), sub: T('Der Schlüssel wird auf diesem Computer verschlüsselt gespeichert und geht nur an den Anbieter.') } });
     var chips = h('div.chips.nav-container');
     var model = h('input.modal-input.focusable', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: T('Modell') });
     var key = h('input.modal-input.focusable', { type: 'password', autocomplete: 'off', placeholder: T('API-Schlüssel') });
@@ -417,15 +481,17 @@ var Desktop = (function () {
     }
   }
 
-  function install() { wantInstall = true; N.updates.download(); }
+  // macOS: the update can't install itself, "download" opens the browser
+  var byHand = N.platform === 'darwin';
+  function install() { wantInstall = !byHand; N.updates.download(); }
 
   function offer() {
     if (offered[upd.version] || UI.modalOpen()) return;
     offered[upd.version] = true;
     UI.modal(null, [
-      { icon: 'play', label: T('Jetzt installieren'), action: install },
+      { icon: 'play', label: byHand ? T('Herunterladen') : T('Jetzt installieren'), action: install },
       { icon: 'close', label: T('Später') }
-    ], { head: { title: T('Tonalo {version} ist da', { version: shortVersion(upd.version) }), sub: T('Das Update wird geladen, danach startet Tonalo neu.') } });
+    ], { head: { title: T('Tonalo {version} ist da', { version: shortVersion(upd.version) }), sub: byHand ? T('Lädt im Browser. Danach in „Programme“ ziehen.') : T('Das Update wird geladen, danach startet Tonalo neu.') } });
   }
 
   N.updates.onStatus(function (s) {
@@ -442,7 +508,7 @@ var Desktop = (function () {
     label.textContent = statusText();
     actions.innerHTML = '';
     var busy = upd.state === 'checking' || upd.state === 'downloading' || upd.state === 'ready';
-    if (upd.state === 'available') actions.appendChild(UI.button(T('Jetzt installieren'), install, 'primary', 'play'));
+    if (upd.state === 'available') actions.appendChild(UI.button(byHand ? T('Herunterladen') : T('Jetzt installieren'), install, 'primary', 'play'));
     else if (!busy) actions.appendChild(UI.button(T('Nach Updates suchen'), function () { N.updates.check(); }, 'outline', 'refresh'));
   }
 
@@ -450,7 +516,7 @@ var Desktop = (function () {
     var frag = document.createDocumentFragment();
     frag.appendChild(h('div.settings-sub', { text: T('Updates') }));
     settingRow = h('div.setting', null,
-      h('div', null, h('div.setting-label'), h('div.setting-desc', { text: T('Updates kommen direkt von GitHub und werden in der App installiert.') })),
+      h('div', null, h('div.setting-label'), h('div.setting-desc', { text: byHand ? T('Tonalo fragt bei GitHub nach neuen Versionen. Den Download öffnest du im Browser und ziehst die App danach in „Programme“.') : T('Updates kommen direkt von GitHub und werden in der App installiert.') })),
       h('div.nav-container'));
     fillSetting();
     frag.appendChild(settingRow);
@@ -496,7 +562,7 @@ var Desktop = (function () {
           });
           if (first) Nav.focus(first.parentNode.querySelector('.hdr-value'), { noInputFocus: true });
         } })),
-      h('p.hdr-hint.muted', { text: T('Wird bei jeder Anfrage an diesen Server mitgeschickt, auch für Musik und Cover. Für Cloudflare Access: in Zero Trust ein Service-Token anlegen und Client-ID und Client-Secret eintragen. Die Werte liegen verschlüsselt auf diesem PC.') }));
+      h('p.hdr-hint.muted', { text: T('Wird bei jeder Anfrage an diesen Server mitgeschickt, auch für Musik und Cover. Für Cloudflare Access: in Zero Trust ein Service-Token anlegen und Client-ID und Client-Secret eintragen. Die Werte liegen verschlüsselt auf diesem Computer.') }));
     var toggle = h('button#btn-hdr.btn.outline.focusable', { text: T('Eigene Header'), onclick: function () { hdrBox.classList.toggle('hidden'); } });
     var login = U.$('#btn-login');
     login.parentNode.insertBefore(toggle, login);
@@ -518,7 +584,7 @@ var Desktop = (function () {
       case 'value': return T('Ungültiger Wert für Header „{name}“.', { name: r.name });
       case 'many': return T('Zu viele Header.');
       case 'https': return T('Header gehen nur über https, im Heimnetz auch über http.');
-      case 'crypto': return T('Die Header können auf diesem PC nicht verschlüsselt gespeichert werden.');
+      case 'crypto': return T('Die Header können auf diesem Computer nicht verschlüsselt gespeichert werden.');
       default: return T('Ungültige Server-URL.');
     }
   }
@@ -587,7 +653,7 @@ var Desktop = (function () {
     var ok = h('button.modal-item.focusable', { onclick: save }, Icon.el('edit'), h('span', { text: T('Prüfen und speichern') }));
     var list = U.$('.modal-list', m.box);
     var body = h('div.hdr-body.nav-container', null, rows, h('div.hdr-actions', null, add, cf),
-      h('p.hdr-hint.muted', { text: T('Wird bei jeder Anfrage an diesen Server mitgeschickt, auch für Musik und Cover. Ein leerer Wert behält den gespeicherten. Die Werte liegen verschlüsselt auf diesem PC.') }), msg);
+      h('p.hdr-hint.muted', { text: T('Wird bei jeder Anfrage an diesen Server mitgeschickt, auch für Musik und Cover. Ein leerer Wert behält den gespeicherten. Die Werte liegen verschlüsselt auf diesem Computer.') }), msg);
     list.insertBefore(ok, list.firstChild);
     list.insertBefore(body, ok);
     N.headers.names(url).then(function (names) {
@@ -792,5 +858,5 @@ var Desktop = (function () {
     // Auch die Adressen von Audiobookshelf: ihre Header bleiben, solange das Konto da ist
     keepHeaders: function (list) { var urls = []; list.forEach(function (a) { urls.push(a.url); if (a.alt) urls.push(a.alt); if (a.abs && a.abs.url) urls.push(a.abs.url); }); N.headers.keepOnly(urls); },
     headerProblem: headerProblem, headerSetting: headerSetting, altSetting: altSetting, firewallSetting: firewallSetting, checkRoute: checkRoute,
-    updateSetting: updateSetting, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
+    updateSetting: updateSetting, accentWheel: accentWheel, djSetup: djSetup, djPanel: djPanel, volume: function () { return volumeControl(true); }, linked: linked, links: function () { return links; }, windowSetting: windowSetting };
 })();
