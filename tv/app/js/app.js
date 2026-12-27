@@ -798,7 +798,14 @@ var App = (function () {
     });
 
     document.addEventListener('webOSRelaunch', function () { touch(); if (ssActive) ssHide(); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) touch(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { touch(); return; }
+      if (U.desktop) return;
+      // TV: HDMI or another app is on the screen. The music stops, and the phones hear of it at once
+      Player.pause();
+      Book.pause();
+      Link.flush();
+    });
     blockTvScreensaver();
     Book.init();
     Link.init();

@@ -232,11 +232,15 @@ var Link = (function () {
   function push() {
     if (!bridge) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(function () {
-      lastPush = Date.now();
-      lastPos = App.bookMode() ? Book.position() : Player.position();
-      call('state', { state: Object.assign(snapshot(), { heard: YearLog.rev() }) });
-    }, 150);
+    pushTimer = setTimeout(flush, 150);
+  }
+  // Without the wait: webOS may freeze the app right after it left the screen
+  function flush() {
+    if (!bridge) return;
+    clearTimeout(pushTimer);
+    lastPush = Date.now();
+    lastPos = App.bookMode() ? Book.position() : Player.position();
+    call('state', { state: Object.assign(snapshot(), { heard: YearLog.rev() }) });
   }
 
   function init() {
@@ -275,5 +279,5 @@ var Link = (function () {
   // Mit den iPhones geht auch der DJ, den eins von ihnen hier eingerichtet hat
   function forget() { U.ustore.set('phones', []); DJ.forget(); attach(); }
 
-  return { chip: chip, available: available, init: init, attach: attach, detach: detach, push: push, phones: phones, forget: forget, visible: visible, setVisible: setVisible };
+  return { chip: chip, available: available, init: init, attach: attach, detach: detach, push: push, flush: flush, phones: phones, forget: forget, visible: visible, setVisible: setVisible };
 })();
