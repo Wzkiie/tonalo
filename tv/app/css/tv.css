@@ -1,0 +1,35 @@
+/* The look of the TV: the accent colour carries the picture, as on Windows and Mac. webOS 5 has no color-mix, so it lies over
+   the dark grounds as a see-through layer. Accent = on or playing, the white ring = where the remote is.
+   Large areas stay dark, OLED panels do not like bright ones that never move. */
+html:not(.desktop) #stage { background: linear-gradient(rgba(var(--accent-rgb), .13), rgba(var(--accent-rgb), .13)), #000; }
+html:not(.desktop) #miniplayer { background: none; }
+html:not(.desktop) .side-panel { background: linear-gradient(180deg, rgba(var(--accent-rgb), .2) 0, rgba(var(--accent-rgb), .07) 420px), var(--base); }
+html:not(.desktop) #main[data-view="home"] .hero-bg {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), .5) 0, rgba(var(--accent-rgb), .2) 330px, rgba(var(--accent-rgb), 0) 720px) !important; }
+
+/* On, chosen or playing */
+html:not(.desktop) .nav-item.active { background: rgba(var(--accent-rgb), .24); }
+html:not(.desktop) .nav-item.active .ic { color: var(--accent-hi); }
+html:not(.desktop) .nav-item.active.focused { background: rgba(var(--accent-rgb), .4); }
+html:not(.desktop) .chip.active { background: var(--accent); }
+html:not(.desktop) .track.playing:not(.focused) { background: var(--accent-soft); }
+
+/* Player */
+html:not(.desktop) .mp-btn.big { background: var(--accent); }
+html:not(.desktop) .mp-btn.big.focused { background: var(--accent-hi); box-shadow: 0 0 0 4px #000, 0 0 0 7px var(--ring); }
+html:not(.desktop) #mp-bar, html:not(.desktop) .np-bar-fill { background: var(--accent); }
+html:not(.desktop) .np-progress.focused .np-bar { box-shadow: 0 0 0 3px var(--ring); }
+
+/* Sidebar: a little tighter, so that playlists fit below the sections */
+html:not(.desktop) .side-panel { padding: 14px; }
+html:not(.desktop) .side-panel .brand { padding: 6px 14px 12px; }
+html:not(.desktop) .side-label { padding: 2px 16px 8px; }
+html:not(.desktop) .nav-item { padding: 8px 16px; }
+html:not(.desktop) .lib-list { margin-bottom: 8px; }
+.side-pls:not(:empty) { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); }
+html:not(.desktop) .nav-item.side-pl { padding: 5px 12px; font-size: 22px; font-weight: 600; }
+.side-pl .cover.tiny { width: 42px; padding-top: 42px; margin-right: 14px; }
+.side-pl .ellipsis { min-width: 0; }
+
+/* Settings */
+html:not(.desktop) .settings-nav { margin: 0 0 14px; }

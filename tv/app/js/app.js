@@ -360,7 +360,7 @@ var App = (function () {
     U.$$('.nav-item').forEach(function (b) { b.classList.toggle('active', b.dataset.view === rootName()); });
     U.$('#miniplayer').classList.toggle('np-hidden', entry.name === 'nowplaying' || entry.name === 'bookplayer');
     syncMiniLayout();
-    if (U.desktop) Shell.view(entry);
+    if (U.desktop) Shell.view(entry); else TV.view(entry);
     if (fresh) {
       entry.pendingFocus = true;
       // Fokus erst setzen, wenn Inhalte geladen sind (viewReady); bis dahin auf die Ansicht selbst
@@ -690,7 +690,7 @@ var App = (function () {
     updateUserBadge();
     offerRemoteQueue();
     stack = []; ahead = [];
-    if (U.desktop) Shell.start();
+    if (U.desktop) Shell.start(); else TV.start();
     go(settings.startView === 'nowplaying' && !Player.current() ? 'home' : settings.startView, null, { root: true });
   }
 

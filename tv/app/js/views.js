@@ -1067,7 +1067,7 @@ var Views = (function () {
       el.appendChild(Desktop.updateSetting());
     }
     el.appendChild(h('div.version', { text: 'Tonalo · ' + T(U.desktop ? (window.TonaloNative && TonaloNative.platform === 'darwin' ? 'inoffizieller Navidrome-Client für Mac' : 'inoffizieller Navidrome-Client für Windows') : 'inoffizieller Navidrome-Client für LG webOS') + ' · v' + shortVersion(APP_VERSION) }));
-    if (U.desktop) Shell.settings(el);
+    if (U.desktop) Shell.settings(el); else TV.settings(el);
     setTimeout(function () { App.viewReady(el); }, 0);
     return { el: el };
   }
