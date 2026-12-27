@@ -1,62 +1,88 @@
-/* What only the TV has: playlists in the sidebar and the settings in sections, both made for the arrow keys.
+/* What only the TV has: the bar at the top, the large picture on Home and the settings in sections, made for the arrow keys.
    The PC and Mac do this in shell.js. */
 var TV = (function () {
   'use strict';
   if (U.desktop) return null;
-  var h = U.h, SHOWN = 4; // every row is one more press on the way down to the settings
-  var main = U.$('#main'), nav = U.$('#sidebar .lib-list');
-  var list = h('div.side-pls'), playlists = [], loadedAt = 0, seq = 0, entry = null;
-  nav.classList.add('nav-clip');
-  nav.appendChild(list);
+  var h = U.h, main = U.$('#main'), bar = U.$('#sidebar'), content = U.$('#content'), mini = U.$('#miniplayer');
+  var LIBRARY = ['playlists', 'starred', 'albums', 'artists', 'genres', 'radio', 'books', 'queue'];
 
-  // ---------------- Sidebar: pinned playlists first, then in the order of the server
-  function draw() {
-    var cur = Nav.current(), had = cur && list.contains(cur) ? cur.dataset.id : null;
-    list.innerHTML = '';
-    UI.Pins.sort(playlists).slice(0, SHOWN).forEach(function (p) {
-      var row = h('button.nav-item.side-pl.focusable', { dataset: { id: p.id }, onclick: function () {
-        App.go('playlist', { id: p.id, name: p.name, owner: p.owner, count: p.songCount, coverArt: p.coverArt, pub: p.public }, { root: true });
-      } }, UI.cover(p.coverArt || p.id, 80, 'tiny'), h('span.ellipsis', { text: p.name }));
-      row.addEventListener('options', function () { Menus.playlist(p); });
-      list.appendChild(row);
-    });
-    mark();
-    if (had) Nav.focus(U.$$('.side-pl', list).filter(function (r) { return r.dataset.id === had; })[0] || U.$('.nav-item', nav));
-  }
-  // Only when no section above is the one we are in
-  function mark() {
-    var id = entry && entry.name === 'playlist' && !U.$('#sidebar .nav-item.active:not(.side-pl)') ? String(entry.params && entry.params.id) : '';
-    U.$$('.side-pl', list).forEach(function (r) { r.classList.toggle('active', r.dataset.id === id); });
-  }
-  function refresh() {
-    var my = ++seq;
-    API.playlists().then(function (pls) { if (my === seq) { loadedAt = Date.now(); playlists = pls || []; draw(); } })
-      .catch(function () { /* the views report a missing server, Home tries again */ });
-  }
-  ['createPlaylist', 'replacePlaylist', 'renamePlaylist', 'deletePlaylist', 'removeFromPlaylist', 'addToPlaylist'].forEach(function (k) {
-    var f = API[k];
-    if (f) API[k] = function () { return f.apply(API, arguments).then(function (r) { refresh(); return r; }); };
+  // ---------------- The bar at the top: what is playing, the three ways in, the account. The library has its sections in a second row
+  var item = function (view) { return U.$('.nav-item[data-view="' + view + '"]', bar); };
+  var lib = h('button.nav-item.focusable', { onclick: function () { App.go(last, null, { root: true }); } }, Icon.el('library'), h('span', { 'data-i18n': '', text: 'Bibliothek' }));
+  var last = 'playlists';
+  var mid = h('div.tb-mid.nav-container', null, item('home'), item('search'), lib);
+  var right = h('div.tb-right.nav-container', null, U.$('#nav-user'), item('settings'));
+  var tabs = h('div.tb-lib.nav-container', null, LIBRARY.map(item));
+  // The panels stay in the page, out of sight: app.js looks for what is in them
+  var old = h('div.hidden', null, [].slice.call(bar.children));
+  mini.removeAttribute('data-region');
+  U.$$('.nav-fallback', mini).forEach(function (x) { x.classList.remove('nav-fallback'); });
+  U.$('#mp-info').appendChild(Icon.el('play'));
+  [mini, mid, right, tabs, old].forEach(function (x) { bar.appendChild(x); });
+  document.documentElement.classList.add('topbar');
+
+  // Coming up from the page the remote lands where one is, not on whatever lies closest
+  bar._enter = function () { return U.$('.nav-item.active', main.classList.contains('in-lib') ? tabs : bar) || U.$('.nav-item.here', bar) || item('home'); };
+
+  // The settings begin at their sections, not at the option that happens to lie below the cog
+  content._enter = function () { return U.$('.settings-nav .chip.active', content); };
+
+  // Close to the top the page goes all the way up and the bar is there; further down the page has the screen to itself
+  content.addEventListener('navfocus', function (e) {
+    var v = U.$('.view', content);
+    if (!v || Nav.pointerActive() || v.classList.contains('np')) return;
+    var k = v.getBoundingClientRect().height / (v.offsetHeight || 1), r = e.target.getBoundingClientRect();
+    if ((r.bottom - v.getBoundingClientRect().top) / k + v.scrollTop < v.clientHeight - 60) v.scrollTop = 0;
   });
-  var toggle = UI.Pins.toggle;
-  UI.Pins.toggle = function (p) { toggle(p); draw(); };
+  content.addEventListener('scroll', function (e) {
+    if (e.target.classList && e.target.classList.contains('view')) main.classList.toggle('scrolled', e.target.scrollTop > 30);
+  }, true);
+  bar.addEventListener('navfocus', function () { var v = U.$('.view', content); if (v) v.scrollTop = 0; });
 
-  // ---------------- Home: name and cover of the tile the remote is on, in place of the bare greeting
+  function view(e) {
+    main.dataset.view = e.name;
+    var inLib = LIBRARY.indexOf(e.name) >= 0, active = U.$('.nav-item.active', tabs);
+    if (inLib) last = e.name;
+    main.classList.toggle('in-lib', inLib);
+    main.classList.toggle('scrolled', e.view.el.scrollTop > 30);
+    lib.classList.toggle('here', !!active);
+    if (active) tabs._lastFocused = active;
+  }
+
+  // ---------------- Home: the tile the remote is on fills the top of the page, name on the left and cover on the right
   function homeHead(el, greeting) {
-    var art = h('div.hh-art'), title = h('div.hh-title.ellipsis', { text: greeting }), line = h('div.hh-sub.ellipsis');
-    var small = h('div.hh-greeting.hidden', { text: greeting });
+    var pic = h('div.hh-pic'), title = h('div.hh-title.ellipsis', { text: greeting }), line = h('div.hh-sub.ellipsis', { text: ' ' }), timer = 0, shown = '';
+    // Walking quickly along the tiles must not load every cover on the way
+    function show(url) {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (url === shown) return;
+        shown = url;
+        if (!url) { pic.style.backgroundImage = ''; pic.classList.remove('on'); return; }
+        var img = new Image();
+        img.onload = function () { if (shown === url) { pic.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")'; pic.classList.add('on'); } };
+        img.src = url;
+      }, 180);
+    }
     el.addEventListener('navfocus', function (e) {
-      var t = e.target, name = U.$('.label, .card-title', t), pic = U.$('.cover, .tile-art', t);
-      if (!name || !pic) return;
-      var sub = U.$('.card-sub', t);
+      var t = e.target, name = U.$('.label, .card-title', t);
+      if (!name) return;
+      var sub = U.$('.card-sub', t), img = U.$('.cover img', t);
       title.textContent = name.textContent;
-      line.textContent = sub ? sub.textContent : t.dataset.sub || '';
-      art.innerHTML = '';
-      art.appendChild(pic.cloneNode(true));
-      small.classList.remove('hidden');
-      // Back up on the first tiles: the head belongs on the screen, too
-      if (t.classList.contains('shortcut') && !Nav.pointerActive()) el.scrollTop = 0;
+      line.textContent = (sub ? sub.textContent : t.dataset.sub) || ' ';
+      var url = img ? img.getAttribute('src') || '' : '';
+      show(/[?&]size=\d+/.test(url) ? url.replace(/([?&]size=)\d+/, '$1800') : '');
     });
-    return h('div.home-head', null, art, h('div.hh-text', null, small, title, line));
+    el.insertBefore(h('div.hh-wrap', null, pic, h('div.hh-shade')), el.firstChild);
+    return h('div.home-head', null, title, line);
+  }
+  // Pinned playlists first, as in the library
+  function playlistRow() {
+    var box = h('div');
+    API.playlists().then(function (pls) {
+      if (pls && pls.length) box.appendChild(UI.row(T('Playlists'), UI.Pins.sort(pls).slice(0, 12), UI.playlistCard, function () { App.go('playlists', null, { root: true }); }));
+    }).catch(function () { /* the page itself reports a missing server */ });
+    return box;
   }
 
   // ---------------- Settings: one section at a time. Walking along the tabs already shows them, OK is not needed
@@ -93,12 +119,8 @@ var TV = (function () {
   }
 
   return {
-    settings: settings, homeHead: homeHead,
-    // Another account or a fresh start: never show the playlists of the one before
-    start: function () { entry = null; tab = 0; playlists = []; draw(); refresh(); },
-    view: function (e) {
-      entry = e; main.dataset.view = e.name; mark();
-      if (e.name === 'home' && Date.now() - loadedAt > 300000) refresh();
-    }
+    settings: settings, homeHead: homeHead, playlistRow: playlistRow, view: view,
+    // Another account or a fresh start
+    start: function () { tab = 0; last = 'playlists'; }
   };
 })();

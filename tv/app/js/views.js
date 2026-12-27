@@ -95,6 +95,7 @@ var Views = (function () {
           } }));
         }).catch(function () { });
       }
+      if (!U.desktop) el.appendChild(TV.playlistRow());
       var radioHolder = h('div');
       el.appendChild(radioHolder);
       Promise.all([API.genres().catch(function () { return []; }), API.stations().catch(function () { return []; })]).then(function (r) {
@@ -541,7 +542,8 @@ var Views = (function () {
   // ---------------- Läuft gerade (Vollbild)
   function nowplaying() {
     var el = view('np');
-    var bg = h('div.np-bg');
+    var bg = h('div.np-bg'), art = U.desktop ? null : h('div.np-art');
+    if (art) el.classList.add('np-music');
     var coverEl = h('img.np-cover', { alt: '' });
     var title = h('div.np-title.ellipsis');
     var artist = h('button.np-artist.link.focusable', { onclick: function () { var s = Player.current(); if (s && s.artistId && !Player.station()) App.go('artist', { id: s.artistId }); } });
@@ -559,7 +561,17 @@ var Views = (function () {
       API.star('song', s.id, on).then(function () { Player.setStarred(s, on); U.toast(on ? T('Zu Favoriten hinzugefügt') : T('Aus Favoriten entfernt')); }).catch(App.error);
     }, T('Favorit'), 'live-hide');
     var btnLyrics = UI.iconBtn('mic', function () { lyricsOn = !lyricsOn; U.ustore.set('lyricsOn', lyricsOn); ensureLyrics(); renderPanel(); }, T('Songtext'), 'live-hide');
-    var btnQueue = UI.iconBtn('queue', function () { App.go('queue'); }, T('Warteschlange'));
+    // TV: what comes next opens beside the cover, the whole queue is in the library
+    var queueOpen = U.desktop || U.ustore.get('npQueue', false);
+    var btnQueue = UI.iconBtn('queue', function () {
+      if (U.desktop) { App.go('queue'); return; }
+      queueOpen = panelMode === 'lyrics' || !queueOpen;
+      U.ustore.set('npQueue', queueOpen);
+      if (queueOpen && panelMode === 'lyrics') { lyricsOn = false; U.ustore.set('lyricsOn', false); }
+      renderPanel();
+      var first = queueOpen && U.$('.track', panel);
+      if (first) Nav.focus(first);
+    }, T('Warteschlange'));
     var btnMore = UI.iconBtn('more', function () {
       var st = Player.station();
       if (st) {
@@ -593,6 +605,7 @@ var Views = (function () {
     });
 
     el.appendChild(bg);
+    if (art) { el.appendChild(art); el.appendChild(h('div.np-shade')); }
     el.appendChild(h('div.np-main', null,
       h('div.np-top', null,
         h('div.np-left', null, context, coverEl,
@@ -721,6 +734,10 @@ var Views = (function () {
         if (U.desktop) panel.scrollTop = scrolled;
       }
       if (hadFocus) Nav.focus(btnPlay);
+      if (!U.desktop) {
+        el.classList.toggle('with-panel', queueOpen || panelMode === 'lyrics');
+        btnQueue.classList.toggle('on', queueOpen && panelMode !== 'lyrics');
+      }
     }
 
     function renderTrack() {
@@ -729,6 +746,7 @@ var Views = (function () {
       renderContext();
       if (st) {
         coverEl.src = UI.radioArt(st.name);
+        if (art) art.style.backgroundImage = '';
         title.textContent = st.name;
         artist.textContent = T('Live-Radio');
         bg.style.background = 'linear-gradient(180deg,#3a3a5a 0,#151520 100%)';
@@ -742,6 +760,7 @@ var Views = (function () {
         return;
       }
       coverEl.src = API.cover(s.coverArt || s.albumId, 800);
+      if (art) art.style.backgroundImage = 'url("' + coverEl.src + '")';
       title.textContent = s.title;
       artist.textContent = s.artist || '';
       UI.setIcon(btnHeart, s.starred ? 'heartFill' : 'heart');

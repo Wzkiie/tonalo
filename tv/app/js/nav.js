@@ -143,11 +143,17 @@ var Nav = (function () {
     if (dir === 'up' || dir === 'down') tiers.push(list.filter(isFb));
     else tiers.push(list.filter(function (el) { return !isFb(el); }));
     tiers.push(list);
+    if ((dir === 'left' || dir === 'right') && document.documentElement.classList.contains('topbar')) tiers.length = 1;
     var target = null;
     for (var t = 0; t < tiers.length && !target; t++) target = best(dir, current, tiers[t]);
     if (!target) {
       current.dispatchEvent(new CustomEvent('navedge', { bubbles: true, detail: dir }));
       return false;
+    }
+    var room = target.closest('[data-region]');
+    if (room && room._enter && regionOf(target) !== region) {
+      var entry = room._enter();
+      if (list.indexOf(entry) >= 0) { focus(entry); return true; }
     }
     // Beim Wechsel in einen anderen Container: zuletzt fokussiertes Element dort wiederherstellen
     var tc = containerOf(target);

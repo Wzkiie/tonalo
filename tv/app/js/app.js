@@ -421,8 +421,8 @@ var App = (function () {
       return true;
     }
     if (U.desktop) return true;
-    // The player hides the sidebar: from there it goes to Home
-    if (stack[0] && stack[0].name === 'nowplaying') { go('home', null, { root: true }); return true; }
+    // The players hide the bar: from there it goes to Home
+    if (stack[0] && (stack[0].name === 'nowplaying' || stack[0].name === 'bookplayer')) { go('home', null, { root: true }); return true; }
     // In der Wurzelansicht: erst zur Seitenleiste
     var active = U.$('.nav-item.active') || U.$('.nav-item');
     Nav.focus(active);

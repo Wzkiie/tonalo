@@ -1,64 +1,98 @@
-/* The look of the TV: the accent colour carries the picture, as on Windows and Mac. webOS 5 has no color-mix, so it lies over
-   the dark grounds as a see-through layer. Accent = on or playing, the white ring = where the remote is.
-   Large areas stay dark, OLED panels do not like bright ones that never move. */
-html:not(.desktop) #stage { background: linear-gradient(rgba(var(--accent-rgb), .13), rgba(var(--accent-rgb), .13)), #000; }
-html:not(.desktop) #miniplayer { background: none; }
-html:not(.desktop) .side-panel { background: linear-gradient(180deg, rgba(var(--accent-rgb), .2) 0, rgba(var(--accent-rgb), .07) 420px), var(--base); }
-html:not(.desktop) #main[data-view="home"] .hero-bg {
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), .5) 0, rgba(var(--accent-rgb), .2) 330px, rgba(var(--accent-rgb), 0) 720px) !important; }
+/* The TV: a bar at the top instead of a sidebar, large pictures, the player over the whole screen.
+   Neutral dark grounds, the colours come from the covers. White ring = where the remote is, accent = on or playing.
+   Chromium 68: no flex gap, no inset, no aspect-ratio, no color-mix. */
 
-/* On, chosen or playing */
-html:not(.desktop) .nav-item.active { background: rgba(var(--accent-rgb), .24); }
-html:not(.desktop) .nav-item.active .ic { color: var(--accent-hi); }
-html:not(.desktop) .nav-item.active.focused { background: rgba(var(--accent-rgb), .4); }
-html:not(.desktop) .chip.active { background: var(--accent); }
-html:not(.desktop) .track.playing:not(.focused) { background: var(--accent-soft); }
+/* ---------- Bar ---------- */
+.topbar #content { left: 0; top: 0; right: 0; bottom: 0; border-radius: 0; }
+.topbar #main.mini-on #content { bottom: 0; }
+.topbar #sidebar, .topbar #main.mini-on #sidebar { left: 0; top: 0; right: 0; bottom: auto; width: auto; height: 116px; display: block; z-index: 6; transition: opacity .2s, transform .2s; }
+.topbar #main.scrolled #sidebar { opacity: 0; transform: translateY(-30px); pointer-events: none; }
+.topbar #main[data-view="nowplaying"] #sidebar, .topbar #main[data-view="bookplayer"] #sidebar { display: none; }
+.tb-mid { position: absolute; left: 520px; right: 520px; top: 30px; display: flex; justify-content: center; }
+.tb-right { position: absolute; right: 64px; top: 30px; display: flex; align-items: center; }
+.topbar .nav-item { width: auto; flex: none; height: 60px; margin: 0 6px; padding: 0 24px; border-radius: 30px; font-size: 26px; color: rgba(255,255,255,.65); }
+.topbar .nav-item .ic { margin-right: 14px; }
+.topbar .nav-item.active, .topbar .nav-item.here { color: #fff; }
+.topbar .nav-item.focused { color: #fff; background: rgba(255,255,255,.14); box-shadow: 0 0 0 3px var(--ring); }
+.topbar #nav-user { max-width: 260px; background: rgba(0,0,0,.45); padding: 0 24px 0 12px; }
+.topbar #nav-user .avatar-mini { margin-right: 14px; width: 40px; height: 40px; }
+.tb-right .nav-item[data-view="settings"] { width: 60px; padding: 0 15px; margin-right: 0; }
+.tb-right .nav-item[data-view="settings"] span { display: none; }
 
-/* Player */
-html:not(.desktop) .mp-btn.big { background: var(--accent); }
-html:not(.desktop) .mp-btn.big.focused { background: var(--accent-hi); box-shadow: 0 0 0 4px #000, 0 0 0 7px var(--ring); }
-html:not(.desktop) #mp-bar, html:not(.desktop) .np-bar-fill { background: var(--accent); }
-html:not(.desktop) .np-progress.focused .np-bar { box-shadow: 0 0 0 3px var(--ring); }
+/* What is playing, small on the left */
+.topbar #miniplayer { left: 64px; top: 26px; right: auto; bottom: auto; width: 380px; height: 68px; padding: 0; background: none; }
+.topbar .mp-center, .topbar .mp-right, .topbar #mp-heart { display: none; }
+.topbar .mp-left { width: 100%; }
+.topbar #mp-info { width: 100%; height: 68px; padding: 6px; border-radius: 6px; background: rgba(0,0,0,.45); }
+.topbar #mp-info.focused { background: rgba(60,60,60,.8); }
+.topbar #mp-cover { width: 56px; height: 56px; border-radius: 4px; margin-right: 14px; }
+.topbar .mp-meta { flex: 1; }
+.topbar #mp-title { font-size: 21px; }
+.topbar #mp-artist { font-size: 17px; margin-top: 2px; }
+.topbar #mp-info > .ic { flex: none; width: 26px; height: 26px; margin: 0 14px; }
 
-/* Sidebar: a little tighter, so that playlists fit below the sections */
-html:not(.desktop) .side-panel { padding: 14px; }
-html:not(.desktop) .side-panel .brand { padding: 6px 14px 12px; }
-html:not(.desktop) .side-label { padding: 2px 16px 8px; }
-html:not(.desktop) .nav-item { padding: 8px 16px; }
-html:not(.desktop) .lib-list { margin-bottom: 8px; }
-.side-pls:not(:empty) { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); }
-html:not(.desktop) .nav-item.side-pl { padding: 5px 12px; font-size: 22px; font-weight: 600; }
-.side-pl .cover.tiny { width: 42px; padding-top: 42px; margin-right: 14px; }
-.side-pl .ellipsis { min-width: 0; }
+/* Sections of the library */
+.tb-lib { display: none; position: absolute; left: 64px; right: 64px; top: 122px; }
+.topbar .in-lib .tb-lib { display: flex; }
+.topbar .in-lib #sidebar, .topbar #main.in-lib.mini-on #sidebar { height: 190px; }
+.topbar .tb-lib .nav-item { height: 52px; padding: 0 26px; margin: 0 12px 0 0; font-size: 22px; font-weight: 600; color: #fff; background: var(--elev2); border-radius: 26px; }
+.topbar .tb-lib .nav-item .ic { display: none; }
+.topbar .tb-lib .nav-item.active { background: #fff; color: #000; }
+.topbar .tb-lib .nav-item.active.focused, .topbar .chip.active.focused { box-shadow: 0 0 0 4px #121212, 0 0 0 7px var(--ring); }
 
-/* Settings */
-html:not(.desktop) .settings-nav { margin: 0 0 14px; }
+.topbar .view { padding: 140px 64px 70px; }
+.topbar .in-lib .view { padding-top: 214px; }
+.topbar .view.np { padding: 0; }
 
-/* Home: the tile the remote is on */
-.home-head { display: flex; align-items: center; height: 148px; margin-bottom: 26px; }
-.hh-art { flex: none; }
-.hh-art:not(:empty) { width: 148px; height: 148px; margin-right: 30px; }
-.hh-art .cover, .hh-art .tile-art { width: 148px; height: 148px; padding-top: 0; margin: 0; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
-.hh-art img { opacity: 1 !important; }
-.hh-art .tile-art .ic { width: 64px; height: 64px; }
-.hh-text { flex: 1; min-width: 0; }
-.hh-greeting { font-size: 22px; font-weight: 700; color: rgba(255,255,255,.75); }
-.hh-title { font-size: 56px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.2; }
-.hh-sub { font-size: 24px; color: var(--sub); min-height: 30px; }
+/* ---------- Home ---------- */
+.topbar #main[data-view="home"] .hero-bg { display: none; }
+.topbar .view > .hh-wrap { position: absolute; left: 0; right: 0; top: 0; height: 700px; overflow: hidden; pointer-events: none; }
+.hh-pic { position: absolute; right: 0; top: 0; width: 1240px; height: 700px; background-size: cover; background-position: center 30%; opacity: 0; transition: opacity .35s; }
+.hh-pic.on { opacity: .8; }
+.hh-shade { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background:
+  linear-gradient(90deg, #121212 680px, rgba(18,18,18,.55) 1150px, rgba(18,18,18,0) 1600px),
+  linear-gradient(180deg, rgba(18,18,18,.6) 0, rgba(18,18,18,0) 180px, rgba(18,18,18,.2) 330px, #121212 690px); }
+.home-head { height: 210px; margin-bottom: 34px; display: flex; flex-direction: column; justify-content: flex-end; max-width: 1200px; }
+.hh-title { font-size: 76px; font-weight: 800; letter-spacing: -2.5px; line-height: 1.2; }
+.hh-sub { font-size: 26px; color: rgba(255,255,255,.75); min-height: 34px; margin-top: 4px; }
+.topbar .shortcut { background: rgba(42,42,42,.88); }
+.topbar .shortcut.focused { background: rgba(70,70,70,.92); box-shadow: 0 0 0 4px var(--ring); }
+.topbar .shortcuts { margin-bottom: 0; }
 
-/* The player has the whole screen */
-html:not(.desktop) #main[data-view="nowplaying"] #sidebar { display: none; }
-html:not(.desktop) #main[data-view="nowplaying"] #content { left: 0; top: 0; right: 0; bottom: 0; border-radius: 0; }
-html:not(.desktop) .np-controls .np-extra .icon-btn { width: 64px; height: 64px; margin: 0 0 0 8px; }
+/* ---------- Player ---------- */
+.np-art, .np-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.np-art { background-size: cover; background-position: center; }
+.np-shade { background: linear-gradient(180deg, rgba(0,0,0,.5) 0, rgba(0,0,0,.1) 28%, rgba(0,0,0,.35) 52%, rgba(0,0,0,.88) 78%, rgba(0,0,0,.95) 100%); }
+.np-music .np-main { padding: 56px 64px 40px; }
+.np-music .np-context { position: absolute; left: 0; top: 0; }
+.np-music .np-top { position: relative; }
+.np-music .np-left { width: auto; flex: 1; min-width: 0; margin-right: 60px; flex-direction: row; align-items: flex-end; justify-content: flex-start; }
+.np-music .np-cover { width: 168px; height: 168px; flex: none; margin-right: 34px; border-radius: 6px; }
+.np-music .np-titlerow { flex: 1; min-width: 0; margin: 0 0 14px; }
+.np-music .np-title { font-size: 72px; letter-spacing: -2.5px; line-height: 1.2; }
+.np-music .np-artist { font-size: 30px; }
+.np-music .np-bottom { margin-top: 34px; }
+.np-music .np-bar-fill { background: #fff; }
+.np-music .np-progress.focused .np-bar-fill { background: var(--accent); }
+.np-music .np-progress.focused .np-bar { box-shadow: 0 0 0 3px var(--ring); }
+.np-music .np-controls .np-extra .icon-btn { width: 64px; height: 64px; margin: 0 0 0 8px; }
+.np-music .np-right { display: none; flex: none; width: 700px; padding: 26px 22px 0; border-radius: 10px; background: rgba(0,0,0,.62); }
+.np-music.with-panel .np-right { display: flex; }
+.np-music.with-panel .np-title { font-size: 56px; letter-spacing: -1.5px; }
+.np-music .np-panel-title { padding-left: 22px; }
+.np-music .np-lyrics.mode-lyrics { padding: 0 22px; }
+.np-music .lyrics-inner.synced .lyric:not(.active) { color: rgba(255,255,255,.5); }
+.np-music .lyrics-inner.synced .lyric.past { color: rgba(255,255,255,.75); }
 
-/* Dark mode of the player */
+/* Dark mode: only what is playing and the buttons */
 .np.dark { background: #000; }
-.np.dark .np-bg, .np.dark .np-right, .np.dark .np-context { display: none; }
-.np.dark .np-left { width: auto; flex: 1; margin-right: 0; flex-direction: row; align-items: flex-end; justify-content: flex-start; min-width: 0; }
-.np.dark .np-cover { width: 150px; height: 150px; margin-right: 32px; flex: none; opacity: .6; box-shadow: none; }
-.np.dark .np-titlerow { flex: 1; min-width: 0; margin: 0 0 24px; opacity: .7; }
-.np.dark .np-bottom { margin-top: 30px; }
+.np.dark .np-bg, .np.dark .np-art, .np.dark .np-shade, .np.dark .np-right, .np.dark .np-context { display: none; }
+.np.dark .np-cover { opacity: .6; box-shadow: none; }
+.np.dark .np-titlerow { opacity: .7; }
 .np.dark .np-bar-fill, .np.dark .np-time { opacity: .6; }
 .np.dark .np-controls .icon-btn:not(.focused) { color: rgba(255,255,255,.45); }
 .np.dark .np-controls .icon-btn.on:not(.focused) { color: var(--accent); opacity: .7; }
 .np.dark .np-play { background: #8c8c8c; }
+
+/* ---------- Settings ---------- */
+.topbar .settings-nav { margin: 0 0 14px; }

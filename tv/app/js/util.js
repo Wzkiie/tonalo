@@ -7,7 +7,6 @@ function applyAccent(hex) {
   var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); });
   var style = document.documentElement.style;
   style.setProperty('--accent', hex);
-  style.setProperty('--accent-rgb', rgb.join(','));
   style.setProperty('--accent-hi', 'rgb(' + rgb.map(function (c) { return Math.round(c + (255 - c) * .25); }).join(',') + ')');
   style.setProperty('--accent-soft', 'rgba(' + rgb.join(',') + ',.22)');
 }
