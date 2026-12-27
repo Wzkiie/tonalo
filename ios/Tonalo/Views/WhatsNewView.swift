@@ -32,7 +32,7 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
-        AppRelease(version: "26.4", items: [
+        AppRelease(version: "26.5", items: [
             .init(icon: "waveform.path.ecg", color: .teal, title: "Audiobooks that keep going",
                   text: "A damaged file or a lost connection no longer simply ends your audiobook. Tonalo helps itself.",
                   visual: .heal, points: [
@@ -53,6 +53,10 @@ enum WhatsNew {
                     .init(icon: "hand.tap.fill", text: "Choose your usual time, then one tap on the moon is enough"),
                     .init(icon: "clock.fill", text: "Hold the moon for other times"),
                   ]),
+            .init(icon: "arrow.down.circle.fill", color: .teal, title: "Downloads that tidy up",
+                  text: "Finished audiobooks and episodes can now remove themselves from your iPhone. Switch it on in Settings, under Downloads.", small: true),
+        ]),
+        AppRelease(version: "26.4", items: [
             .init(icon: "checkmark.circle.fill", color: .blue, title: "Podcasts at a press",
                   text: "Hold an episode to mark it as finished or not finished. Hold a podcast to do that for all its episodes at once.",
                   visual: .episodes, points: [
@@ -67,8 +71,6 @@ enum WhatsNew {
                     .init(icon: "lock.fill", text: "Encrypted, and only in your home network"),
                     .init(icon: "clock.arrow.circlepath", text: "The latest choice counts, no matter where you made it"),
                   ]),
-            .init(icon: "arrow.down.circle.fill", color: .teal, title: "Downloads that tidy up",
-                  text: "Finished audiobooks and episodes can now remove themselves from your iPhone. Switch it on in Settings, under Downloads.", small: true),
             .init(icon: "textformat", color: .pink, title: "Long names glide along",
                   text: "A title on the Home tiles that needs more than two lines now scrolls.", small: true),
             .init(icon: "number", color: .blue, title: "One version number everywhere",

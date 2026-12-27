@@ -1,5 +1,5 @@
 /* Hilfsfunktionen. Zielplattform: webOS 5 (Chromium 68) -> kein ?. / ?? / Array.flat */
-var APP_VERSION = '26.4.2'; // muss zu appinfo.json passen (build_ipk.py prüft das)
+var APP_VERSION = '26.5.0'; // muss zu appinfo.json passen (build_ipk.py prüft das)
 // The accent colours of the iPhone app; the lighter shade is for hover and focus
 var ACCENTS = [['#5b9dff', 'Blau'], ['#9b7bff', 'Lila'], ['#ff6fb5', 'Pink'], ['#ff5a5f', 'Rot'], ['#ff9f43', 'Orange'], ['#ffd24a', 'Gelb'], ['#3ddc97', 'Grün'], ['#2ec4c9', 'Türkis']];
 // preview: only show it, while the colour wheel is being dragged
