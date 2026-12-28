@@ -80,6 +80,8 @@ var Shell = (function () {
     var fav = nav('starred');
     fav.classList.add('lib-row');
     fav.title = T('Favoriten');
+    fav.parentNode.insertBefore(h('button.nav-item.lib-row.focusable', { title: T('Zeitmaschine'), onclick: function () { TimeMachine.open(); } },
+      UI.icon('clock'), h('span', { text: T('Zeitmaschine') })), fav.nextSibling);
   })();
   function create() {
     UI.prompt(T('Neue Playlist'), '', T('Speichern'), function (name) {

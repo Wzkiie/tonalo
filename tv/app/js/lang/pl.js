@@ -606,5 +606,13 @@ I18N.add('pl', {
   'Orange': 'Pomarańczowy',
   'Gelb': 'Żółty',
   'Grün': 'Zielony',
-  'Türkis': 'Turkusowy'
+  'Türkis': 'Turkusowy',
+  'Zeitmaschine': 'Wehikuł czasu',
+  'Zeitmaschine {year}': 'Wehikuł czasu {year}',
+  '{year}er': 'Lata {year}',
+  'Jahre': 'Lata',
+  'Jahrzehnte': 'Dekady',
+  'Reise starten': 'Rozpocznij podróż',
+  'Willkommen in': 'Witaj w roku',
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Twoja biblioteka nie zawiera lat wydania.'
 });

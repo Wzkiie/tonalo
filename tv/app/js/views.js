@@ -74,6 +74,7 @@ var Views = (function () {
         } })
       ];
       // Der DJ ganz vorn: spielt er gerade, geht es zu ihm – sonst stellt er jedes Mal ein neues Set zusammen
+      if (U.desktop) tiles.push(UI.shortcut({ art: { cls: 'mix', icon: 'clock' }, label: T('Zeitmaschine'), onClick: function () { TimeMachine.open(); } }));
       if (DJ.ready()) tiles.unshift(UI.shortcut({ art: { cls: 'dj', icon: 'dj' }, label: DJ.playing() && !Player.paused() && DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', onClick: function () {
         if (DJ.playing() && !Player.paused()) { App.go('nowplaying'); return; }
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });

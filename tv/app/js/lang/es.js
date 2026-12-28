@@ -605,5 +605,13 @@ I18N.add('es', {
   'Orange': 'Naranja',
   'Gelb': 'Amarillo',
   'Grün': 'Verde',
-  'Türkis': 'Turquesa'
+  'Türkis': 'Turquesa',
+  'Zeitmaschine': 'Máquina del tiempo',
+  'Zeitmaschine {year}': 'Máquina del tiempo {year}',
+  '{year}er': 'Años {year}',
+  'Jahre': 'Años',
+  'Jahrzehnte': 'Décadas',
+  'Reise starten': 'Empezar el viaje',
+  'Willkommen in': 'Bienvenido a',
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Tu biblioteca no tiene años de publicación.'
 });

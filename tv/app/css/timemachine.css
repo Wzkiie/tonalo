@@ -1,0 +1,67 @@
+/* Time machine: a layer over the whole window. --tm is the colour of the chosen decade (a hue) */
+#tm-layer { --tm: 215; position: fixed; inset: 0; z-index: 60; overflow: hidden; background: #04040a; color: #fff; }
+#tm-layer::before { content: ''; position: absolute; inset: 0; background:
+  radial-gradient(ellipse 70% 55% at 50% 45%, hsla(var(--tm), 90%, 55%, .34), transparent 70%),
+  radial-gradient(ellipse 120% 60% at 50% 118%, hsla(calc(var(--tm) + 55), 90%, 55%, .28), transparent 70%); transition: background .4s; }
+#tm-layer button { color: #fff; cursor: pointer; font-family: inherit; }
+.tm-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Covers of the chosen year drifting at the sides */
+.tm-covers { position: absolute; inset: 0; pointer-events: none; transition: opacity .35s; }
+.tm-covers img { position: absolute; width: 17vh; height: 17vh; border-radius: 14px; object-fit: cover; opacity: 0; box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: tm-in .7s ease-out forwards, tm-float 7s ease-in-out infinite; }
+.tm-covers img:nth-child(1) { left: 6vw; top: 14vh; --r: -9deg; }
+.tm-covers img:nth-child(2) { right: 8vw; top: 17vh; --r: 8deg; }
+.tm-covers img:nth-child(3) { left: 13vw; top: 66vh; --r: 7deg; width: 13vh; height: 13vh; }
+.tm-covers img:nth-child(4) { right: 14vw; top: 68vh; --r: -7deg; width: 13vh; height: 13vh; }
+.tm-covers img:nth-child(5) { left: 24vw; top: 9vh; --r: 5deg; width: 9vh; height: 9vh; filter: blur(2px); }
+.tm-covers img:nth-child(6) { right: 26vw; top: 10vh; --r: -5deg; width: 9vh; height: 9vh; filter: blur(2px); }
+
+.tm-close { position: absolute; right: 32px; top: 52px; z-index: 4; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; }
+.tm-close .ic { width: 28px; height: 28px; }
+.tm-title { position: absolute; left: 0; right: 0; top: 9vh; z-index: 2; text-align: center; font-size: 20px; font-weight: 700; letter-spacing: .6em; text-transform: uppercase; color: hsl(var(--tm), 100%, 78%); }
+.tm-choose { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 4vh; transition: opacity .35s; }
+#tm-layer.loading .tm-choose { opacity: 0; pointer-events: none; }
+.tm-mode { display: flex; gap: 4px; padding: 5px; border-radius: 30px; background: rgba(255,255,255,.08); }
+.tm-mode button { height: 42px; padding: 0 24px; border-radius: 21px; font-size: 18px; font-weight: 600; }
+#tm-layer .tm-mode button.on { background: #fff; color: #000; }
+
+/* The years stand on a drum, the chosen one in front */
+.tm-wheel { position: relative; width: 100%; height: 36vh; margin: 2vh 0 0; perspective: 1400px; transform-style: preserve-3d; }
+#tm-layer .tm-year { position: absolute; left: 50%; top: 50%; font-size: 15vh; font-weight: 900; line-height: 1.1; white-space: nowrap; letter-spacing: -.04em; font-variant-numeric: tabular-nums;
+  color: transparent; -webkit-text-stroke: 2px hsla(var(--tm), 100%, 80%, .75); transition: transform .45s cubic-bezier(.2, .9, .25, 1), opacity .35s, filter .35s; }
+#tm-layer .tm-year.on { -webkit-text-stroke: 0 transparent; background: linear-gradient(180deg, #fff 30%, hsl(var(--tm), 100%, 72%) 68%, hsl(calc(var(--tm) + 55), 100%, 66%)); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 34px hsla(var(--tm), 100%, 62%, .8)); }
+.tm-floor { width: 46vw; height: 2px; margin-bottom: 2.5vh; background: linear-gradient(90deg, transparent, hsl(var(--tm), 100%, 70%), transparent); box-shadow: 0 0 34px 6px hsla(var(--tm), 100%, 60%, .45); }
+.tm-count { font-size: 22px; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.7); margin-bottom: 2.5vh; }
+
+/* Timeline: one bar per stop, as high as it has songs */
+.tm-line { display: flex; align-items: flex-end; justify-content: center; width: 64vw; height: 8vh; margin-bottom: 3.5vh; }
+#tm-layer .tm-bar { flex: 1; max-width: 46px; height: 100%; display: flex; align-items: flex-end; padding: 0 2px; background: none; }
+.tm-bar i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: rgba(255,255,255,.2); transition: background .2s; }
+.tm-bar:hover i { background: rgba(255,255,255,.5); }
+.tm-bar.on i { background: hsl(var(--tm), 100%, 70%); box-shadow: 0 0 18px hsl(var(--tm), 100%, 60%); }
+
+.tm-go { height: 66px; padding: 0 52px; border-radius: 33px; background: linear-gradient(90deg, hsl(var(--tm), 100%, 68%), hsl(calc(var(--tm) + 55), 100%, 68%)); font-size: 23px; font-weight: 800; box-shadow: 0 0 40px hsla(var(--tm), 100%, 60%, .5); transition: transform .15s; }
+.tm-go:hover { transform: scale(1.05); }
+#tm-layer .tm-go { color: #05060a; }
+
+/* The journey */
+.tm-flight { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .35s; }
+.tm-number { padding: .05em .15em; font-size: 28vh; font-weight: 900; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; color: transparent;
+  background: linear-gradient(180deg, #fff 30%, hsl(var(--tm), 100%, 72%) 68%, hsl(calc(var(--tm) + 55), 100%, 66%)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 46px hsla(var(--tm), 100%, 62%, .85)); }
+.tm-welcome { font-size: 26px; font-weight: 700; letter-spacing: .5em; text-transform: uppercase; margin-bottom: 3vh; visibility: hidden; }
+.tm-flash { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff, hsla(var(--tm), 100%, 70%, .6) 35%, transparent 75%); }
+#tm-layer.travel .tm-choose, #tm-layer.travel .tm-title, #tm-layer.travel .tm-covers { opacity: 0; pointer-events: none; }
+#tm-layer.travel .tm-flight { opacity: 1; }
+#tm-layer.arrived .tm-welcome { visibility: visible; }
+#tm-layer.arrived .tm-number { animation: tm-land .7s cubic-bezier(.2, .9, .25, 1); }
+#tm-layer.arrived .tm-flash { animation: tm-flash .9s ease-out; }
+.tm-tunnel { position: absolute; inset: 0; pointer-events: none; }
+.tm-tunnel img { position: absolute; left: 50%; top: 50%; width: 26vh; height: 26vh; margin: -13vh 0 0 -13vh; border-radius: 12px; object-fit: cover; opacity: 0; animation: tm-fly 1.6s cubic-bezier(.5, 0, 1, .6) forwards; }
+#tm-layer.arrived .tm-tunnel { opacity: 0; transition: opacity .6s; }
+@keyframes tm-fly { 0% { transform: translate(0, 0) scale(.05); opacity: 0; } 25% { opacity: .85; } 100% { transform: translate(var(--x), var(--y)) scale(2.2) rotate(18deg); opacity: 0; } }
+@keyframes tm-land { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes tm-flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes tm-in { to { opacity: .55; } }
+@keyframes tm-float { 0%, 100% { transform: translateY(-1.2vh) rotate(var(--r)); } 50% { transform: translateY(1.2vh) rotate(calc(var(--r) * .5)); } }
+@media (prefers-reduced-motion: reduce) { #tm-layer .tm-year { transition: none; } .tm-covers img { animation: tm-in .01s forwards; transform: rotate(var(--r)); } #tm-layer.arrived .tm-number, #tm-layer.arrived .tm-flash { animation: none; } }

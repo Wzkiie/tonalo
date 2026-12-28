@@ -605,5 +605,13 @@ I18N.add('nl', {
   'Orange': 'Oranje',
   'Gelb': 'Geel',
   'Grün': 'Groen',
-  'Türkis': 'Turquoise'
+  'Türkis': 'Turquoise',
+  'Zeitmaschine': 'Tijdmachine',
+  'Zeitmaschine {year}': 'Tijdmachine {year}',
+  '{year}er': 'Jaren {year}',
+  'Jahre': 'Jaren',
+  'Jahrzehnte': 'Decennia',
+  'Reise starten': 'Start de reis',
+  'Willkommen in': 'Welkom in',
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Je bibliotheek bevat geen jaartallen.'
 });

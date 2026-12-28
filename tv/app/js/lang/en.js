@@ -605,5 +605,13 @@ I18N.add('en', {
   'Orange': 'Orange',
   'Gelb': 'Yellow',
   'Grün': 'Green',
-  'Türkis': 'Teal'
+  'Türkis': 'Teal',
+  'Zeitmaschine': 'Time machine',
+  'Zeitmaschine {year}': 'Time machine {year}',
+  '{year}er': '{year}s',
+  'Jahre': 'Years',
+  'Jahrzehnte': 'Decades',
+  'Reise starten': 'Start the journey',
+  'Willkommen in': 'Welcome to',
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Your library has no release years.'
 });

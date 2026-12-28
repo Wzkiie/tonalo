@@ -606,5 +606,13 @@ I18N.add('tr', {
   'Orange': 'Turuncu',
   'Gelb': 'Sarı',
   'Grün': 'Yeşil',
-  'Türkis': 'Turkuaz'
+  'Türkis': 'Turkuaz',
+  'Zeitmaschine': 'Zaman makinesi',
+  'Zeitmaschine {year}': 'Zaman makinesi {year}',
+  '{year}er': '{year}’ler',
+  'Jahre': 'Yıllar',
+  'Jahrzehnte': 'On yıllar',
+  'Reise starten': 'Yolculuğu başlat',
+  'Willkommen in': 'Hoş geldin',
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Kitaplığında yayın yılı bilgisi yok.'
 });
