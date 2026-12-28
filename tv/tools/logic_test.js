@@ -490,7 +490,35 @@ const tests = {
     assert.equal((await ask(own, seal(guest, { op: 'days' }))).code, 400, 'sealed with another key'); assert.equal((await ask(own, good.body.box)).code, 400, 'an answer is no question');
     assert.equal(heard.length, 1); answers = false;
     assert.equal((await ask(own, seal(own, { op: 'days' }))).code, 503, 'nobody answers');
-  }
+  },
+  // The time machine's years: when they are fetched again (years.js, same rules as on the iPhone)
+  async 'years of the library'() {
+    const { w, U } = browser(), H = 3600e3, seen = { status: 0, lists: 0 };
+    let now = 1e12, library = { scanning: false, count: 5, folderCount: 2, lastScan: 'A' };
+    w.Date = class extends Date { static now() { return now; } };
+    w.API.scanStatus = async () => { seen.status++; if (!library) throw new Error('unknown'); return library; };
+    w.API.albumList = async (type, size, offset) => { seen.lists++; return offset ? [] : [{ id: 'a', year: 1987, songCount: 3 }, { id: 'b' }]; };
+    vm.runInContext(fs.readFileSync(path.join(JS, 'years.js'), 'utf8'), w, { filename: 'years.js' });
+    const step = async (name, wait, lib, status, lists) => {
+      now += wait; library = lib; seen.status = seen.lists = 0;
+      await Promise.all([w.LibraryYears.load(), w.LibraryYears.load()]);
+      assert.deepStrictEqual([seen.status, seen.lists], [status, lists], name);
+    };
+    const L = (o) => Object.assign({ scanning: false, count: 5, folderCount: 2, lastScan: 'A' }, o);
+    await step('first time', 0, L(), 1, 1);
+    assert.strictEqual(JSON.stringify(w.LibraryYears.known()), '[{"year":1987,"songs":3,"covers":["a"]}]');
+    await step('within a minute', 5e3, L({ count: 6 }), 0, 0);
+    await step('nothing new', 7 * H, L(), 1, 0);
+    await step('newer scan, old years', 61e3, L({ lastScan: 'B' }), 1, 1);
+    await step('newer scan, fresh years', H, L({ lastScan: 'C' }), 1, 0);
+    await step('new songs', 61e3, L({ count: 6 }), 1, 1);
+    await step('new folder', 61e3, L({ count: 6, folderCount: 3 }), 1, 1);
+    await step('scan running', 7 * H, L({ count: 1, scanning: true }), 1, 0);
+    await step('no answer, old', 61e3, null, 1, 1);
+    await step('no answer, fresh', 5 * H, null, 1, 0);
+    U.ustore.clear('a');
+    assert.strictEqual(w.LibraryYears.known().length, 0);
+  },
 };
 
 (async () => {

@@ -694,7 +694,7 @@ var App = (function () {
     updateUserBadge();
     offerRemoteQueue();
     stack = []; ahead = [];
-    if (U.desktop) Shell.start(); else TV.start();
+    if (U.desktop) { Shell.start(); TimeMachine.start(); } else TV.start();
     go(settings.startView === 'nowplaying' && !Player.current() ? 'home' : settings.startView, null, { root: true });
   }
 

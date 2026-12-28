@@ -153,6 +153,14 @@ var API = (function () {
     call: call,
 
     ping: function () { return call('ping', {}, 10000); },
+    // How the server's library stands: another number of songs or folders means new music
+    scanStatus: function () {
+      return call('getScanStatus', {}, 10000).then(function (r) {
+        var s = r.scanStatus;
+        if (!s) return null;
+        return { scanning: s.scanning === true, count: s.count == null ? null : +s.count, folderCount: s.folderCount == null ? null : +s.folderCount, lastScan: s.lastScan || null };
+      });
+    },
 
     albumList: function (type, size, offset, extra) {
       var p = Object.assign({ type: type, size: size || 40, offset: offset || 0 }, extra || {});

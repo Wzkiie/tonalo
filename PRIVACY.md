@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Last updated: December 27, 2026*
+*Last updated: December 28, 2026*
 
 This policy covers the Tonalo apps for LG webOS TVs, Windows, Mac, iPhone and Apple Watch.
 
@@ -14,6 +14,7 @@ Tonalo doesn't collect anything. There are no accounts with us, no analytics, no
 - **App data:** settings, the appearance you chose, your play queue and recent search. On iPhone this lives in the app's own storage; on the TV in the app's local storage.
 - **Downloads (iPhone):** songs you download for offline listening, with their cover art and lyrics, are stored in the app's own storage.
 - **Library cache (iPhone):** what you've browsed (or, if you start a library sync, your whole library) – album, artist and playlist lists, your favorites and cover art – is kept in the app's storage, so pages open at once and still show without a connection. It contains no login details and is removed together with the account.
+- **Years for the time machine (Windows and Mac):** the years your library covers, with the number of songs and the IDs of a few covers for each, so the time machine opens at once. No addresses, no login details; removed together with the account.
 - **Listening history:** each song you hear in Tonalo (half of it, or four minutes) is noted with the time, for "Recently played" and the year in review – on the iPhone, on Windows and Mac, and on the TV. It covers this year and last year and is left out of the iPhone's backups. If you pair the iPhone with your own TV or computer and both are signed in to the same account on the same server, they compare this history directly in your home network, encrypted, so your year is the same on the iPhone and the computer; the TV only passes on what was heard there. It goes nowhere else, never to Jukebox guests and never to us. Clearing it on the "Recently played" page clears it on your paired devices as well (the next time they are connected). On each device it is removed together with the account.
 - **Songs loaded ahead (iPhone):** the next few songs of your queue are loaded into a temporary folder so playback doesn't stop on a weak connection. Only those songs are kept; the folder holds audio only and is replaced as you listen.
 - **Apple Watch:** the watch app gets what it shows – the song that's playing, its cover and your playlists – from your iPhone over Apple's watch connection. It never talks to the server itself and stores no login details.

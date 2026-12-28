@@ -1,9 +1,9 @@
 // Time machine (PC and Mac): pick a year, travel there, hear only songs from it
 var TimeMachine = (function () {
   'use strict';
-  if (!U.desktop) return { open: function () {} };
+  if (!U.desktop) return { open: function () {}, start: function () {} };
   var h = U.h;
-  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, wheelLast = 0, wheelWay = 0, wheelPeak = 0, filling = false, trips = 0, tabbed = false;
+  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, wheelLast = 0, wheelWay = 0, wheelPeak = 0, filling = false, trips = 0, tabbed = false, waiting = null;
 
   // A sky of stars: drifting while choosing, streaks while travelling
   var speed = 1, frame = 0;
@@ -52,27 +52,6 @@ var TimeMachine = (function () {
         box.appendChild(img);
       });
     }, 180);
-  }
-
-  // The years of the library, from its albums (the Subsonic API has no list of years)
-  function loadYears() {
-    var found = {}, now = new Date().getFullYear();
-    function page(offset) {
-      return API.albumList('byYear', 500, offset, { fromYear: 1900, toYear: now }).then(function (albums) {
-        var added = 0;
-        albums.forEach(function (a) {
-          var y = +a.year;
-          if (!y || y < 1900 || y > now) return;
-          var e = found[y] || (found[y] = { year: y, songs: 0, ids: {}, covers: [] });
-          if (e.ids[a.id]) return;
-          e.ids[a.id] = 1; added++;
-          e.songs += a.songCount || 1;
-          if (e.covers.length < 18) e.covers.push(a.coverArt || a.id);
-        });
-        return albums.length === 500 && added && offset < 20000 ? page(offset + 500) : null;
-      });
-    }
-    return page(0).then(function () { return Object.keys(found).sort().map(function (y) { return found[y]; }); });
   }
 
   function stopsFor() {
@@ -135,6 +114,23 @@ var TimeMachine = (function () {
     draw();
   }
 
+  // The library has changed since: the chosen year stays in front, and what was chosen with Tab, too. A journey isn't disturbed
+  function renew(list) {
+    if (travelling) { waiting = list; return; }
+    waiting = null;
+    if (JSON.stringify(list) === JSON.stringify(years)) return;
+    var year = stops[at] ? stops[at].from : 0, row = document.activeElement && document.activeElement.parentNode, cls = '', on = 0;
+    if (row && layer.contains(row) && /^tm-(wheel|line)$/.test(row.className)) {
+      cls = '.' + row.className;
+      on = stops[[].indexOf.call(row.children, document.activeElement)].from;
+    }
+    years = list;
+    function place(from) { var n = 0; stopsFor().forEach(function (s, i) { if (s.from <= from) n = i; }); return n; }
+    at = place(year);
+    draw();
+    if (cls) layer.querySelector(cls).children[place(on)].focus({ preventScroll: true });
+  }
+
   // ---------------- The journey
   function shuffled(list) {
     var a = list.slice();
@@ -193,6 +189,7 @@ var TimeMachine = (function () {
     layer.classList.remove('travel', 'arrived');
     layer.querySelector('.tm-tunnel').innerHTML = '';
     select(at);
+    if (waiting) renew(waiting);
   }
 
   // ---------------- Opening and closing
@@ -248,7 +245,7 @@ var TimeMachine = (function () {
   function open() {
     if (layer) return;
     before = document.activeElement;
-    decades = false;
+    decades = false; years = []; stops = []; waiting = null;
     travelling = 0; tabbed = false;
     layer = h('div#tm-layer.loading', { onwheel: wheel, onmousedown: function () { tabbed = false; } },
       h('canvas.tm-sky'), h('div.tm-covers'), h('div.tm-tunnel'), h('div.tm-flash'),
@@ -268,16 +265,41 @@ var TimeMachine = (function () {
     speed = 1; shownStop = '';
     sky(layer.querySelector('.tm-sky'));
     window.addEventListener('keydown', key, true); // before the navigation of the page behind (nav.js), which listens on the document
-    var mine = layer;
-    loadYears().then(function (list) {
-      if (layer !== mine) return;
-      if (!list.length) { close(); U.toast(T('In deiner Bibliothek sind keine Jahresangaben.')); return; }
+    var mine = layer, have = LibraryYears.known();
+    function show(list) {
       years = list;
       at = Math.floor(list.length / 2);
       layer.classList.remove('loading');
       draw();
-    }).catch(function (e) { if (layer === mine) { close(); App.error(e); } });
+    }
+    if (have.length) show(have);
+    LibraryYears.load().then(function (list) {
+      if (layer !== mine) return;
+      if (have.length) { if (list.length) renew(list); return; }
+      if (!list.length) { close(); U.toast(T('In deiner Bibliothek sind keine Jahresangaben.')); return; }
+      show(list);
+    }).catch(function (e) { if (layer === mine && !have.length) { close(); App.error(e); } });
   }
+
+  // ---------------- In the background, so that it opens without waiting: once the first page stands, and when the window comes back
+  var startTimer = 0, started = false;
+  function prepare() {
+    if (!started || !App.account()) return;
+    // Open at that moment: it shows the new years, too
+    LibraryYears.load().then(function (list) { if (layer && years.length && list.length) renew(list); }).catch(function () { /* next time */ });
+  }
+  function start() {
+    var tries = 0;
+    started = false;
+    clearTimeout(startTimer);
+    startTimer = setTimeout(function wait() {
+      if (U.$('#content .loading') && ++tries < 20) { startTimer = setTimeout(wait, 1000); return; }
+      started = true;
+      prepare();
+    }, 2000);
+  }
+  window.addEventListener('focus', prepare);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) prepare(); });
 
   // ---------------- The music of that year goes on until something else is played
   function topUp() {
@@ -298,5 +320,5 @@ var TimeMachine = (function () {
   }
   Player.on('track', topUp);
 
-  return { open: open, close: close };
+  return { open: open, close: close, start: start };
 })();
