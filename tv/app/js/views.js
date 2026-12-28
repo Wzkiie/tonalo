@@ -73,6 +73,12 @@ var Views = (function () {
           API.randomSongs(150).then(function (s) { Player.playList(s, 0); App.go('nowplaying'); }).catch(App.error);
         } })
       ];
+      // On the TV right beside the favorites
+      if (!U.desktop) {
+        var machine = UI.shortcut({ art: { cls: 'mix', icon: 'clock' }, label: T('Zeitmaschine'), sub: T('Musik aus einem Jahr oder Jahrzehnt'), onClick: function () { TimeMachine.open(); } });
+        machine.classList.add('tm-tile');
+        tiles.splice(1, 0, machine);
+      }
       // Der DJ ganz vorn: spielt er gerade, geht es zu ihm – sonst stellt er jedes Mal ein neues Set zusammen
       if (U.desktop) tiles.push(UI.shortcut({ art: { cls: 'mix', icon: 'clock' }, label: T('Zeitmaschine'), onClick: function () { TimeMachine.open(); } }));
       if (DJ.ready()) tiles.unshift(UI.shortcut({ art: { cls: 'dj', icon: 'dj' }, label: DJ.playing() && !Player.paused() && DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', onClick: function () {
@@ -656,7 +662,8 @@ var Views = (function () {
     function renderContext() {
       var c = Player.context(), st = Player.station();
       context.textContent = st ? T('Live-Radio') : c && c.kind === 'radio' ? T('Radio · {name}', { name: c.name })
-        : c && c.kind === 'dj' ? (DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ') : '';
+        : c && c.kind === 'dj' ? (DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ')
+        : c && c.kind === 'timemachine' && !U.desktop ? TimeMachine.label(c) : '';
       renderDJ();
     }
 

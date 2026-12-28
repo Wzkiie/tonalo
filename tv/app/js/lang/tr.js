@@ -614,5 +614,8 @@ I18N.add('tr', {
   'Jahrzehnte': 'On yıllar',
   'Reise starten': 'Yolculuğu başlat',
   'Willkommen in': 'Hoş geldin',
-  'In deiner Bibliothek sind keine Jahresangaben.': 'Kitaplığında yayın yılı bilgisi yok.'
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Kitaplığında yayın yılı bilgisi yok.',
+  'Musik aus einem Jahr oder Jahrzehnt': 'Bir yıldan veya on yıldan müzik',
+  'Links und rechts wechseln das Jahr, gedrückt halten läuft schneller': 'Sol ve sağ yılı değiştirir, basılı tutunca hızlanır',
+  'Zurück bricht die Reise ab': 'Geri tuşu yolculuğu iptal eder'
 });

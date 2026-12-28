@@ -1,9 +1,9 @@
-// Time machine (PC and Mac): pick a year, travel there, hear only songs from it
+// Time machine: pick a year, travel there, hear only songs from it. On the computer a layer over the window, on the TV one over
+// the stage, made for the remote (tv). The TV runs Chromium 68: it only moves things, nothing is drawn anew for each picture
 var TimeMachine = (function () {
   'use strict';
-  if (!U.desktop) return { open: function () {}, start: function () {} };
-  var h = U.h;
-  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, wheelLast = 0, wheelWay = 0, wheelPeak = 0, filling = false, trips = 0, tabbed = false, waiting = null;
+  var h = U.h, tv = !U.desktop;
+  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, wheelLast = 0, wheelWay = 0, wheelPeak = 0, filling = false, topped = '', trips = 0, tabbed = false, waiting = null;
 
   // A sky of stars: drifting while choosing, streaks while travelling
   var speed = 1, frame = 0;
@@ -35,6 +35,27 @@ var TimeMachine = (function () {
     frame = requestAnimationFrame(draw);
   }
 
+  // The TV: stars on a few sheets, drawn once. The style sheet moves them towards the viewer, quicker ones with tails on the journey
+  function stillSky(box) {
+    function sheet(cls, count, tail) {
+      var c = h('canvas' + cls), g = c.getContext('2d');
+      c.width = 960; c.height = 540;
+      g.lineCap = 'round';
+      for (var i = 0; i < count; i++) {
+        var a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 520, x = Math.cos(a), y = Math.sin(a);
+        g.strokeStyle = 'rgba(255,255,255,' + (.35 + Math.random() * .65) + ')';
+        g.lineWidth = .8 + Math.random() * 1.4;
+        g.beginPath();
+        g.moveTo(480 + x * r, 270 + y * r);
+        g.lineTo(480 + x * (r + tail * r) + .1, 270 + y * (r + tail * r));
+        g.stroke();
+      }
+      box.appendChild(c);
+    }
+    for (var i = 0; i < 3; i++) sheet('.tm-drift', 34, 0);
+    for (i = 0; i < 2; i++) sheet('.tm-rush', 70, .16);
+  }
+
   // Each decade has its colour
   function hue(year) { var h_ = { 1950: 38, 1960: 22, 1970: 45, 1980: 312, 1990: 172, 2000: 205, 2010: 248, 2020: 275 }[Math.floor(year / 10) * 10]; return h_ === undefined ? 30 : h_; }
 
@@ -46,20 +67,21 @@ var TimeMachine = (function () {
       shownStop = stop.name;
       var box = layer.querySelector('.tm-covers');
       box.innerHTML = '';
-      stop.covers.slice(0, 6).forEach(function (id, i) {
+      stop.covers.slice(0, tv ? 4 : 6).forEach(function (id, i) {
         var img = h('img', { src: API.cover(id, 300), alt: '' });
         img.style.animationDelay = (i * 70) + 'ms, ' + (-i * 1.3) + 's';
         box.appendChild(img);
       });
-    }, 180);
+    }, tv ? 400 : 180);
   }
 
+  function nameOf(from, to) { return from === to ? String(from) : T('{year}er', { year: from }); }
   function stopsFor() {
-    if (!decades) return years.map(function (y) { return { from: y.year, to: y.year, name: String(y.year), songs: y.songs, covers: y.covers }; });
+    if (!decades) return years.map(function (y) { return { from: y.year, to: y.year, name: nameOf(y.year, y.year), songs: y.songs, covers: y.covers }; });
     var list = [], by = {};
     years.forEach(function (y) {
       var d = Math.floor(y.year / 10) * 10, e = by[d];
-      if (!e) { e = by[d] = { from: d, to: d + 9, name: T('{year}er', { year: d }), songs: 0, covers: [] }; list.push(e); }
+      if (!e) { e = by[d] = { from: d, to: d + 9, name: nameOf(d, d + 9), songs: 0, covers: [] }; list.push(e); }
       e.songs += y.songs;
       e.covers = e.covers.concat(y.covers).slice(0, 18);
     });
@@ -71,7 +93,8 @@ var TimeMachine = (function () {
     if (travelling || !stops.length) return;
     at = Math.max(0, Math.min(stops.length - 1, i));
     var items = layer.querySelectorAll('.tm-year');
-    [].forEach.call(items, function (el, n) {
+    if (tv) turn(items);
+    else [].forEach.call(items, function (el, n) {
       var d = n - at, far = Math.abs(d), side = d > 0 ? 1 : -1;
       var x = d ? side * (27 + (far - 1) * 19) : 0;
       el.style.transform = 'translate(-50%, -50%) translateX(' + x + 'vw) translateZ(' + (d ? -far * 130 : 60) + 'px) rotateY(' + (d ? -side * Math.min(52, 26 + far * 9) : 0) + 'deg) scale(' + (d ? .68 : 1) + ')';
@@ -81,9 +104,31 @@ var TimeMachine = (function () {
       el.classList.toggle('on', !d);
     });
     [].forEach.call(layer.querySelectorAll('.tm-bar'), function (el, n) { el.classList.toggle('on', n === at); });
-    layer.style.setProperty('--tm', hue(stops[at].from));
+    var colour = hue(stops[at].from);
+    if (!tv) layer.style.setProperty('--tm', colour);
+    else if (colour !== painted) { // the ground is as large as the screen: painted anew only for another colour
+      painted = colour;
+      layer.style.setProperty('--tm', colour);
+      layer.style.setProperty('--tm2', colour + 55);
+    }
     showCovers(stops[at]);
     layer.querySelector('.tm-count').textContent = T.n(stops[at].songs, '{n} Song', '{n} Songs');
+    if (tv) aim();
+  }
+
+  // The TV: only the years beside the chosen one are there at all, without blur
+  function turn(items) {
+    var near = span * .83 + 30, next = span * .64 + 50;
+    var seen = (near + next) * .85 + span * .21 < 930 ? 3 : 2; // the second one beside it only if it isn't cut off
+    [].forEach.call(items, function (el, n) {
+      var d = n - at, far = Math.abs(d), side = d > 0 ? 1 : -1, there = far < 4;
+      if (el.classList.contains('on') !== !d) el.classList.toggle('on', !d);
+      if (el.classList.contains('near') !== there) el.classList.toggle('near', there);
+      if (!there) return;
+      el.style.transform = 'translate(-50%, -50%) translateX(' + (d ? side * (near + (far - 1) * next) : 0) + 'px) translateZ(' + (d ? -far * 120 : 0) + 'px) rotateY(' + (d ? -side * Math.min(50, 24 + far * 9) : 0) + 'deg) scale(' + (!d ? 1 : far === 1 ? .66 : .5) + ')';
+      el.style.opacity = far < seen ? 1 - far * .28 : 0;
+      el.style.pointerEvents = far < seen ? '' : 'none';
+    });
   }
 
   function draw() {
@@ -91,15 +136,23 @@ var TimeMachine = (function () {
     var wheel = layer.querySelector('.tm-wheel');
     wheel.innerHTML = '';
     stops.forEach(function (s, i) {
-      wheel.appendChild(h('button.tm-year', { text: s.name, onclick: function () { if (i === at) travel(); else select(i); } }));
+      wheel.appendChild(h('button.tm-year' + (tv ? '.focusable' : ''), { text: s.name, onclick: function () { if (i === at) travel(); else select(i); } }));
     });
     var line = layer.querySelector('.tm-line'), most = Math.max.apply(null, stops.map(function (x) { return x.songs; }));
     line.innerHTML = '';
     stops.forEach(function (x, i) {
-      var bar = h('button.tm-bar', { title: x.name, onclick: function () { select(i); } }, h('i'));
+      var bar = h('button.tm-bar' + (tv ? '.focusable' : ''), { title: tv ? null : x.name, onclick: function () { select(i); } }, h('i'));
       bar.firstChild.style.height = Math.round(10 + 90 * x.songs / most) + '%';
       line.appendChild(bar);
     });
+    if (tv) {
+      layer.classList.toggle('decades', decades);
+      wheel.firstChild.classList.add('near'); // only those are laid out
+      wheel.classList.remove('wide');
+      span = wheel.firstChild.offsetWidth; // all are as wide as each other, but "1980s" isn't in every language
+      if (span > 640) { wheel.classList.add('wide'); span = wheel.firstChild.offsetWidth; }
+      layer.querySelector('.tm-frame').style.width = span + 'px';
+    }
     select(at);
   }
 
@@ -141,26 +194,27 @@ var TimeMachine = (function () {
   function travel() {
     var stop = stops[at];
     if (!stop || travelling) return;
-    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, length = calm ? 600 : 3200, start = Date.now();
+    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, length = calm ? 600 : 3200, start = Date.now(), wide = tv ? 1190 : 62, high = tv ? 670 : 62;
     var songs = API.randomSongs(150, undefined, stop.from, stop.to);
     var number = layer.querySelector('.tm-number'), tunnel = layer.querySelector('.tm-tunnel');
     layer.classList.add('travel');
     speed = 26;
     tunnel.innerHTML = '';
-    if (!calm) stop.covers.forEach(function (id, i) {
+    if (!calm) stop.covers.slice(0, tv ? 8 : 18).forEach(function (id, i) {
       var img = h('img', { src: API.cover(id, 300), alt: '' }), angle = i * 2.4;
-      img.style.setProperty('--x', Math.round(Math.cos(angle) * 62) + 'vw');
-      img.style.setProperty('--y', Math.round(Math.sin(angle) * 62) + 'vh');
-      img.style.animationDelay = (i * 110) + 'ms';
+      img.style.setProperty('--x', Math.round(Math.cos(angle) * wide) + (tv ? 'px' : 'vw'));
+      img.style.setProperty('--y', Math.round(Math.sin(angle) * high) + (tv ? 'px' : 'vh'));
+      img.style.animationDelay = (i * (tv ? 250 : 110)) + 'ms';
       tunnel.appendChild(img);
     });
     var begin = new Date().getFullYear(), target = stop.from;
     number.textContent = begin;
+    number.classList.remove('long');
     travelling = setInterval(function () {
       var t = Math.min(1, (Date.now() - start) / length), eased = 1 - Math.pow(1 - t, 3);
       number.textContent = Math.round(begin + (target - begin) * eased);
       if (t >= 1) arrive(stop, songs);
-    }, 40);
+    }, tv ? 80 : 40);
   }
 
   function arrive(stop, songs) {
@@ -169,6 +223,7 @@ var TimeMachine = (function () {
     var mine = layer, trip = ++trips;
     var number = layer.querySelector('.tm-number');
     number.textContent = stop.name;
+    number.classList.toggle('long', stop.name.length > 6);
     speed = .4;
     layer.classList.add('arrived');
     var shown = new Promise(function (done) { setTimeout(done, 1300); });
@@ -178,7 +233,7 @@ var TimeMachine = (function () {
       Player.playList(shuffled(r[0]), 0, { context: { kind: 'timemachine', name: T('Zeitmaschine {year}', { year: stop.name }), id: stop.from + '-' + stop.to } }); // the iPhone uses the same id
       close();
       App.go('nowplaying');
-    }).catch(function (e) { if (layer === mine && trip === trips) { back(); App.error(e); } });
+    }).catch(function (e) { if (layer === mine && trip === trips) { if (tv && e && e.code === 40) close(); else back(); App.error(e); } });
   }
 
   function back() {
@@ -200,8 +255,16 @@ var TimeMachine = (function () {
     window.removeEventListener('keydown', key, true);
     cancelAnimationFrame(frame);
     clearTimeout(coverTimer);
+    clearTimeout(calmTimer);
     layer.remove();
     layer = null;
+    if (tv) {
+      LibraryYears.pages = 1;
+      if (!before || !document.contains(before) || !before.offsetParent) before = U.$('.tm-tile');
+      if (before) Nav.focus(before, { noScroll: true }); else Nav.focusFirst();
+      before = null;
+      return;
+    }
     asleep.forEach(function (el) { el.inert = false; });
     asleep = [];
     if (before && document.contains(before)) before.focus({ preventScroll: true });
@@ -242,11 +305,112 @@ var TimeMachine = (function () {
     wheelWay = 0;
   }
 
-  function open() {
-    if (layer) return;
+  // ---------------- The remote: four rows, up and down goes from one to the next, left and right changes the year
+  var ROWS = ['mode', 'years', 'line', 'go'], row = 1, span = 0, painted = null, calmTimer = 0;
+  var held = 0, heldSince = 0, heldAt = 0, listening = false;
+  function rowOf(el) { return el.closest('.tm-mode') ? 0 : el.closest('.tm-wheel') ? 1 : el.closest('.tm-line') ? 2 : el.closest('.tm-go') ? 3 : -1; }
+  // The frame goes to where the row is. Also after the years were drawn anew
+  function aim() {
+    if (UI.modalOpen() || layer.classList.contains('loading')) return;
+    var el = row === 0 ? layer.querySelector('.tm-mode .on') : row === 1 ? layer.querySelector('.tm-year.on') : row === 2 ? layer.querySelector('.tm-bar.on') : layer.querySelector('.tm-go');
+    if (el) Nav.focus(el, { noScroll: true });
+  }
+  // Held down it runs, quicker the longer it is held
+  function step(way, now) {
+    var time = now - heldSince;
+    if (time > 700) {
+      layer.classList.add('quick');
+      clearTimeout(calmTimer);
+      calmTimer = setTimeout(function () { if (layer) layer.classList.remove('quick'); }, 260);
+    }
+    select(at + way * (decades || time < 900 ? 1 : time < 2200 ? 2 : 4));
+  }
+  // Before the keys of the page behind (app.js). true: nobody else gets the key
+  function remote(e, code) {
+    var K = Nav.KEY, now = Date.now(), again = held === code && (e.repeat || now - heldAt < 400);
+    if (!again) heldSince = now;
+    held = code; heldAt = now;
+    // Still held from closing the time machine: the page behind doesn't get it
+    if (!layer) return again && hush === code;
+    // A pairing code is on the screen, or the screen saver
+    if (UI.modalOpen() || !U.$('#screensaver').classList.contains('hidden')) return false;
+    App.wake();
+    layer.classList.remove('pointer');
+    if (code === K.BACK || code === K.ESC || code === K.BACKSPACE) {
+      if (again) return true;
+      hush = code;
+      if (travelling) back(); else close();
+      return true;
+    }
+    // What plays can be paused in here, too. Not on the journey: there the next music is on its way
+    if (!travelling && (code === K.PLAY || code === K.PAUSE || code === K.PLAYPAUSE || code === K.STOP)) return false;
+    if (travelling || !stops.length) return true;
+    var focus = Nav.current(), inside = focus && layer.contains(focus);
+    if (code === K.LEFT || code === K.RIGHT) {
+      var way = code === K.LEFT ? -1 : 1;
+      if (row === 0) Nav.focus(layer.querySelectorAll('.tm-mode button')[way < 0 ? 0 : 1], { noScroll: true });
+      else step(way, now);
+    } else if (code === K.UP || code === K.DOWN) {
+      row = Math.max(0, Math.min(ROWS.length - 1, row + (code === K.UP ? -1 : 1)));
+      aim();
+    } else if (code === K.ENTER && !again) {
+      if (!inside) aim();
+      else if (row === 2 && focus.classList.contains('on')) travel();
+      else focus.click();
+    }
+    return true;
+  }
+  var hush = 0;
+  if (tv) {
+    document.addEventListener('keyup', function () { held = 0; hush = 0; }, true);
+    // HDMI or another app: no music may start behind it
+    document.addEventListener('visibilitychange', function () { if (document.hidden && layer && travelling) back(); });
+  }
+
+  function openOnTv() {
+    before = Nav.current();
+    row = 1; painted = null;
+    LibraryYears.pages = 2; // more than in the background: somebody waits
+    layer = h('div#tm-layer.tv.loading', { dataset: { row: ROWS[1] }, onwheel: notch, onmousemove: pointed,
+      // Also from the pointer (nav.js)
+      onnavfocus: function (e) { var r = rowOf(e.target); layer.dataset.row = ROWS[r] || ''; if (r >= 0) row = r; } },
+      h('div.tm-sky'), h('div.tm-covers'), h('div.tm-tunnel'), h('div.tm-flash'),
+      h('button.tm-close.focusable', { onclick: close }, UI.icon('close')),
+      h('div.tm-title', { text: T('Zeitmaschine') }),
+      h('div.tm-wait', { text: T('Lädt …') }),
+      h('div.tm-choose', null,
+        h('div.tm-mode', null,
+          h('button.on.focusable', { text: T('Jahre'), onclick: function () { setDecades(false); } }),
+          h('button.focusable', { text: T('Jahrzehnte'), onclick: function () { setDecades(true); } })),
+        h('div.tm-drum', null, h('div.tm-frame'), h('div.tm-wheel')), h('div.tm-floor'),
+        h('div.tm-count'), h('div.tm-line'),
+        h('button.tm-go.focusable', { text: T('Reise starten'), onclick: travel })),
+      h('div.tm-flight', null, h('div.tm-welcome', { text: T('Willkommen in') }), h('div.tm-number')),
+      h('div.tm-hint.choosing', { text: T('Links und rechts wechseln das Jahr, gedrückt halten läuft schneller') }),
+      h('div.tm-hint.leaving', { text: T('Zurück bricht die Reise ab') }));
+    U.$('#stage').appendChild(layer);
+    stillSky(layer.querySelector('.tm-sky'));
+  }
+  // The pointer counts only once it really moves: the years go by under a resting one, and it would take the focus from the keys
+  var spot = '';
+  function pointed(e) {
+    var now = e.clientX + '|' + e.clientY;
+    if (spot && now !== spot) layer.classList.add('pointer');
+    spot = now;
+  }
+  // The wheel of the Magic Remote: one year per notch
+  function notch(e) {
+    var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = Date.now();
+    e.preventDefault();
+    if (!d || travelling || !stops.length || now - wheelAt < 90) return;
+    wheelAt = now;
+    App.wake();
+    select(at + (d > 0 ? 1 : -1));
+  }
+
+  function openOnComputer() {
     before = document.activeElement;
-    decades = false; years = []; stops = []; waiting = null;
-    travelling = 0; tabbed = false;
+    tabbed = false;
     layer = h('div#tm-layer.loading', { onwheel: wheel, onmousedown: function () { tabbed = false; } },
       h('canvas.tm-sky'), h('div.tm-covers'), h('div.tm-tunnel'), h('div.tm-flash'),
       h('button.tm-close', { title: T('Schließen'), onclick: close }, UI.icon('close')),
@@ -262,9 +426,16 @@ var TimeMachine = (function () {
     asleep = [].filter.call(document.body.children, function (el) { return !el.inert && el.id !== 'titlebar' && el.tagName !== 'SCRIPT'; });
     asleep.forEach(function (el) { el.inert = true; });
     document.body.appendChild(layer);
-    speed = 1; shownStop = '';
+    speed = 1;
     sky(layer.querySelector('.tm-sky'));
     window.addEventListener('keydown', key, true); // before the navigation of the page behind (nav.js), which listens on the document
+  }
+
+  function open() {
+    if (layer) return;
+    decades = false; years = []; stops = []; waiting = null;
+    travelling = 0; shownStop = '';
+    if (tv) openOnTv(); else openOnComputer();
     var mine = layer, have = LibraryYears.known();
     function show(list) {
       years = list;
@@ -292,11 +463,15 @@ var TimeMachine = (function () {
     var tries = 0;
     started = false;
     clearTimeout(startTimer);
+    if (tv) {
+      LibraryYears.pages = 1; // one after the other: the start and the music come first
+      if (!listening) { listening = true; Nav.onKey(remote); } // after app.js, so that it is asked first
+    }
     startTimer = setTimeout(function wait() {
       if (U.$('#content .loading') && ++tries < 20) { startTimer = setTimeout(wait, 1000); return; }
       started = true;
       prepare();
-    }, 2000);
+    }, tv ? 8000 : 2000);
   }
   window.addEventListener('focus', prepare);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) prepare(); });
@@ -306,10 +481,17 @@ var TimeMachine = (function () {
     var c = Player.context(), range = c && c.kind === 'timemachine' && /^(\d+)-(\d+)$/.exec(c.id);
     if (filling || !range || Player.remoteActive() || // another device plays: that one keeps it going
       Player.queue().length - Player.index() > 15) return;
+    // The TV keeps its queue when the music went on to another device: only the one that plays gets more. Asked once for each song
+    if (tv) {
+      var mark = Player.queue().length + '|' + Player.index();
+      if (Player.paused() || mark === topped) return;
+      topped = mark;
+    }
     filling = true;
     API.randomSongs(150, undefined, +range[1], +range[2]).then(function (songs) {
       filling = false;
       if (Player.context() !== c) return;
+      if (tv && Player.paused()) { topped = ''; return; }
       var queue = Player.queue(), have = {}, recent = {};
       queue.forEach(function (s, i) { have[s.id] = 1; if (i >= queue.length - Math.min(20, Math.floor(queue.length / 2))) recent[s.id] = 1; });
       var fresh = songs.filter(function (s) { return !have[s.id]; });
@@ -319,6 +501,13 @@ var TimeMachine = (function () {
     }).catch(function () { filling = false; });
   }
   Player.on('track', topUp);
+  if (tv) Player.on('state', topUp);
 
-  return { open: open, close: close, start: start };
+  // "Time machine 1987" in the language of this device, whoever sent the music
+  function label(c) {
+    var range = /^(\d+)-(\d+)$/.exec(c.id);
+    return range ? T('Zeitmaschine {year}', { year: nameOf(+range[1], +range[2]) }) : T('Zeitmaschine');
+  }
+
+  return { open: open, close: close, start: start, label: label, layer: function () { return layer; } };
 })();

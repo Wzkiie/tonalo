@@ -34,7 +34,7 @@ var App = (function () {
       if (UI.modalOpen()) return U.$('#modal-layer');
       if (!users.classList.contains('hidden')) return users;
       if (!login.classList.contains('hidden')) return login;
-      return main;
+      return (!U.desktop && TimeMachine.layer()) || main;
     });
   }
 
@@ -694,7 +694,8 @@ var App = (function () {
     updateUserBadge();
     offerRemoteQueue();
     stack = []; ahead = [];
-    if (U.desktop) { Shell.start(); TimeMachine.start(); } else TV.start();
+    if (U.desktop) Shell.start(); else TV.start();
+    TimeMachine.start();
     go(settings.startView === 'nowplaying' && !Player.current() ? 'home' : settings.startView, null, { root: true });
   }
 

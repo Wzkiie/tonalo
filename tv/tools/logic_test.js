@@ -519,6 +519,32 @@ const tests = {
     U.ustore.clear('a');
     assert.strictEqual(w.LibraryYears.known().length, 0);
   },
+  // The TV: more songs of the same years, also for a journey that came from the iPhone, and only while it is the one that plays
+  async 'time machine on the TV: more music, name in its language'() {
+    const { w, P, els } = browser(), asked = [];
+    // The sound starts, then the answer of the server
+    const wait = () => { els.forEach((a) => { if (a.src && !a.paused) a.fire('playing'); }); return new Promise((r) => setTimeout(r, 20)); };
+    const songs = (n, name) => Array.from({ length: n }, (x, i) => ({ id: name + i, title: name + i, duration: 200 }));
+    let more = songs(40, 'more');
+    w.T = Object.assign((s, o) => s.replace(/\{(\w+)\}/g, (m, k) => o[k]), { n: w.T.n });
+    w.Nav = { KEY: {}, onKey() {} };
+    w.LibraryYears = { known: () => [], load: () => Promise.resolve([]), pages: 4 };
+    w.API.randomSongs = async (n, genre, from, to) => { asked.push(from + '-' + to); return more; };
+    vm.runInContext(fs.readFileSync(path.join(JS, 'timemachine.js'), 'utf8'), w, { filename: 'timemachine.js' });
+    const trip = (n, id) => P.playList(songs(n, 'song'), 0, { context: { kind: 'timemachine', name: 'Mix', id } });
+    trip(20, '1980-1989'); await wait(); assert.deepStrictEqual(asked, [], '20 left with the one that plays');
+    for (let i = 0; i < 5; i++) P.next();
+    await wait(); assert.deepStrictEqual(asked, ['1980-1989'], '15 left'); assert.strictEqual(P.queue().length, 60);
+    // a year with a handful of songs doesn't ask again and again
+    more = songs(3, 'song'); asked.length = 0; trip(3, '1987-1987'); await wait(); P.pause(); P.play(); P.pause(); P.play(); await wait();
+    assert.ok(asked.length <= 2, 'asked ' + asked.length + ' times for one song');
+    // went on to the iPhone: this one is paused and leaves its queue alone
+    more = songs(40, 'other'); trip(3, '1990-1999'); P.pause(); await wait(); const n = P.queue().length; asked.length = 0;
+    P.enqueue([], true); await wait(); assert.strictEqual(P.queue().length, n); assert.deepStrictEqual(asked, []);
+    P.playList(songs(3, 'album'), 0, { context: { kind: 'album', name: 'A', id: '1980-1989' } }); await wait(); assert.deepStrictEqual(asked, [], 'other music');
+    assert.strictEqual(w.TimeMachine.label({ name: 'Mix', id: '1987-1987' }), 'Zeitmaschine 1987');
+    assert.strictEqual(w.TimeMachine.label({ name: 'Mix', id: '1980-1989' }), 'Zeitmaschine 1980er');
+  },
 };
 
 (async () => {

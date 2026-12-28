@@ -614,5 +614,8 @@ I18N.add('pl', {
   'Jahrzehnte': 'Dekady',
   'Reise starten': 'Rozpocznij podróż',
   'Willkommen in': 'Witaj w roku',
-  'In deiner Bibliothek sind keine Jahresangaben.': 'Twoja biblioteka nie zawiera lat wydania.'
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Twoja biblioteka nie zawiera lat wydania.',
+  'Musik aus einem Jahr oder Jahrzehnt': 'Muzyka z jednego roku lub dekady',
+  'Links und rechts wechseln das Jahr, gedrückt halten läuft schneller': 'Lewo i prawo zmieniają rok, przytrzymaj, aby przyspieszyć',
+  'Zurück bricht die Reise ab': 'Wstecz przerywa podróż'
 });

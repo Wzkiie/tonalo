@@ -613,5 +613,8 @@ I18N.add('pt', {
   'Jahrzehnte': 'Décadas',
   'Reise starten': 'Começar a viagem',
   'Willkommen in': 'Bem-vindo a',
-  'In deiner Bibliothek sind keine Jahresangaben.': 'A tua biblioteca não tem anos de lançamento.'
+  'In deiner Bibliothek sind keine Jahresangaben.': 'A tua biblioteca não tem anos de lançamento.',
+  'Musik aus einem Jahr oder Jahrzehnt': 'Música de um ano ou de uma década',
+  'Links und rechts wechseln das Jahr, gedrückt halten läuft schneller': 'Esquerda e direita mudam o ano, segura para ir mais rápido',
+  'Zurück bricht die Reise ab': 'Voltar cancela a viagem'
 });

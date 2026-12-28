@@ -1,5 +1,5 @@
-// The years of the library with their songs and covers, kept for each account, for the time machine. No interface in here, so that
-// the TV can use it, too (nothing calls it there yet). Same rules as on the iPhone (ios/Tonalo/TimeMachine.swift).
+// The years of the library with their songs and covers, kept for each account, for the time machine. No interface in here:
+// TV and computer share it. Same rules as on the iPhone (ios/Tonalo/TimeMachine.swift).
 var LibraryYears = (function () {
   'use strict';
   var KEY = 'years', SIZE = 500, COVERS = 18, OLD = 6 * 3600 * 1000, ASK = 60000;

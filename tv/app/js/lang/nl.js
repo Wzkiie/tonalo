@@ -613,5 +613,8 @@ I18N.add('nl', {
   'Jahrzehnte': 'Decennia',
   'Reise starten': 'Start de reis',
   'Willkommen in': 'Welkom in',
-  'In deiner Bibliothek sind keine Jahresangaben.': 'Je bibliotheek bevat geen jaartallen.'
+  'In deiner Bibliothek sind keine Jahresangaben.': 'Je bibliotheek bevat geen jaartallen.',
+  'Musik aus einem Jahr oder Jahrzehnt': 'Muziek uit een jaar of decennium',
+  'Links und rechts wechseln das Jahr, gedrückt halten läuft schneller': 'Links en rechts wisselen het jaar, ingedrukt houden gaat sneller',
+  'Zurück bricht die Reise ab': 'Terug breekt de reis af'
 });

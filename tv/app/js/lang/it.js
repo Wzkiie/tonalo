@@ -613,5 +613,8 @@ I18N.add('it', {
   'Jahrzehnte': 'Decenni',
   'Reise starten': 'Inizia il viaggio',
   'Willkommen in': 'Benvenuti nel',
-  'In deiner Bibliothek sind keine Jahresangaben.': 'La tua libreria non indica alcun anno.'
+  'In deiner Bibliothek sind keine Jahresangaben.': 'La tua libreria non indica alcun anno.',
+  'Musik aus einem Jahr oder Jahrzehnt': 'Musica di un anno o di un decennio',
+  'Links und rechts wechseln das Jahr, gedrückt halten läuft schneller': 'Sinistra e destra cambiano l’anno, tieni premuto per andare più veloce',
+  'Zurück bricht die Reise ab': 'Indietro annulla il viaggio'
 });
