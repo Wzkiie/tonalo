@@ -146,6 +146,10 @@ enum LibraryCache {
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    /// The years of the time machine, worked out from the album lists.
+    static func loadYears(_ account: UUID) -> Data? { try? Data(contentsOf: file(account, "timeMachineYears")) }
+    static func saveYears(_ data: Data, _ account: UUID) { save(data, account, "timeMachineYears") }
+
     static func deleteAccount(_ id: UUID) {
         try? FileManager.default.removeItem(at: root.appendingPathComponent(id.uuidString, isDirectory: true))
     }
@@ -357,9 +361,10 @@ struct SubsonicClient {
         return "\(env.response.type ?? "")|\(env.response.serverVersion ?? "")"
     }
 
-    func albumList(_ type: String, size: Int = 30, offset: Int = 0, genre: String? = nil) async throws -> [Album] {
+    func albumList(_ type: String, size: Int = 30, offset: Int = 0, genre: String? = nil, from: Int = 0, to: Int = 0) async throws -> [Album] {
         var p = ["type": type, "size": "\(size)", "offset": "\(offset)"]
         if let genre { p["genre"] = genre }
+        if to > 0 { p["fromYear"] = "\(from)"; p["toYear"] = "\(to)" } // "byYear" needs both
         return try await call("getAlbumList2", p).albumList2?.album ?? []
     }
 
@@ -410,6 +415,8 @@ struct SubsonicClient {
         guard let p = try await call("getPlaylist", ["id": id]).playlist else { throw SubsonicError.http(404) }
         return p
     }
+
+    func scanStatus() async throws -> ScanStatus? { try await call("getScanStatus").scanStatus }
 
     func genres() async throws -> [Genre] {
         try await call("getGenres").genres?.genre ?? []

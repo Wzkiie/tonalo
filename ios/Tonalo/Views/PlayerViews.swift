@@ -365,6 +365,7 @@ struct NowPlayingView: View {
         case .mix: String(localized: "PLAYING MIX")
         case .radio: String(localized: "PLAYING RADIO")
         case .dj: String(localized: "PICKED FOR YOU")
+        case .timemachine: String(localized: "TRAVELLING THROUGH TIME")
         default: String(localized: "PLAYING FROM ALBUM")
         }
     }

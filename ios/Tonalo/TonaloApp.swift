@@ -111,6 +111,7 @@ struct RootView: View {
     @State private var whatsNew: AppRelease?
     #if DEBUG
     @State private var debugTV = false
+    @State private var debugTime = false
     @State private var debugJukebox = false
     @State private var debugStory: StoryLaunch?
     #endif
@@ -148,6 +149,7 @@ struct RootView: View {
         // -demoOpen tv / jukebox opens the devices / Jukebox page; -demoJukebox hosts a Jukebox right away
         .sheet(isPresented: $debugTV) { NavigationStack { DevicesView() } }
         .sheet(isPresented: $debugJukebox) { NavigationStack { JukeboxView() } }
+        .fullScreenCover(isPresented: $debugTime) { TimeMachineView() }
         .fullScreenCover(item: $debugStory) { YearStoryView(review: $0.review, name: app.storyName) }
         .task {
             let args = ProcessInfo.processInfo.arguments
@@ -170,6 +172,7 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(1.5))
             if args[i + 1] == "stations" { paths[0].append(Route.stations) }
             if args[i + 1] == "tv" { debugTV = true }
+            if args[i + 1] == "timemachine" { debugTime = true }
             if args[i + 1].hasPrefix("book:") { paths[0].append(Route.audiobook(String(args[i + 1].dropFirst(5)))) }
             // -demoOpen bookplay:<id>[@seconds] plays it and opens the player
             if args[i + 1].hasPrefix("bookplay:") {

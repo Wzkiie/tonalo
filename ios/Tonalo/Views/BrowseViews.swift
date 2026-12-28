@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var genres: [Genre] = []
     @State private var loading = true
     @State private var error: String?
+    @State private var timeMachine = false
 
     enum Filter { case all, playlists, downloads, books }
     struct HomeSection: Identifiable { let id: String; let title: LocalizedStringKey; let albums: [Album] }
@@ -50,6 +51,11 @@ struct HomeView: View {
         .statusBarBackground()
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.current?.serverURL ?? "")\(Theme.shared.hiddenHomeRows.sorted())\(app.isOnline)\(app.playlistsVersion)") { await load() }
         .refreshable { await pulled { await Task { await load() }.value; await app.books.load(force: true) } }
+        .task(id: "\(app.currentId?.uuidString ?? "")\(app.isOnline)\(scenePhase == .active)") {
+            guard scenePhase == .active else { return }
+            // After the home page itself, so they don't compete for the connection
+            if (try? await Task.sleep(for: .seconds(2))) != nil { await TimeMachine.prepare(app) }
+        }
         .task(id: "\(app.currentId?.uuidString ?? "")\(app.books.connected)") { await app.books.load() }
         .task(id: "\(app.currentId?.uuidString ?? "")-\(YearStoryTile.season ?? 0)-\(storySeasonOn)\(storySeasonFrom)\(storySeasonTo)") {
             storyReview = await YearStoryTile.load(app)
@@ -130,15 +136,18 @@ struct HomeView: View {
     /// Two columns of small tiles at the top: favorites, a few playlists, recently played albums.
     private var quickGrid: some View {
         let recent = sections.first { $0.id == "recent" }?.albums ?? sections.first?.albums ?? []
-        let items: [QuickItem] = [.favorites] + playlists.prefix(3).map { .playlist($0) } + recent.map { .album($0) }
+        // Two columns: the third one stands right under the favorites
+        var items: [QuickItem] = [.favorites] + playlists.prefix(3).map { .playlist($0) } + recent.map { .album($0) }
+        if app.isOnline { items.insert(.timeMachine, at: min(2, items.count)) }
         return VStack(spacing: 8) {
             if app.player.dj.ready { DJHomeTile() }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(items.prefix(8)) { QuickTile(item: $0, running: visible && gridOnScreen && scenePhase == .active) }
+                ForEach(items.prefix(8)) { QuickTile(item: $0, running: visible && gridOnScreen && scenePhase == .active) { timeMachine = true } }
             }
         }
         .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 0 } action: { gridOnScreen = $0 }
         .padding(.horizontal, 16)
+        .fullScreenCover(isPresented: $timeMachine) { TimeMachineView() }
     }
 
     private var mixes: some View {
@@ -146,17 +155,17 @@ struct HomeView: View {
             ShelfHeader(title: "Made for you")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
-                    MixCard(title: "Shuffle mix", subtitle: "Random songs from your library", icon: "shuffle", hue: 0.62) {
+                    MixCard(title: "Shuffle mix", subtitle: "Random songs from your library", icon: "shuffle", hue: 0.62, covers: "shuffle") {
                         if let songs = try? await app.client?.randomSongs(150) {
                             app.player.play(songs, context: .init(kind: .mix, name: String(localized: "Shuffle mix")))
                         }
                     }
-                    MixCard(title: "Favorites mix", subtitle: "Your favorite songs, shuffled", icon: "heart.fill", hue: 0.92) {
+                    MixCard(title: "Favorites mix", subtitle: "Your favorite songs, shuffled", icon: "heart.fill", hue: 0.92, covers: "favorites") {
                         if let songs = try? await app.client?.starred().song, !songs.isEmpty {
                             app.player.play(songs, shuffled: true, context: .init(kind: .favorites, name: String(localized: "Favorite songs")))
                         }
                     }
-                    MixCard(title: "Discover", subtitle: "Albums you haven’t heard in a while", icon: "sparkles", hue: 0.12) {
+                    MixCard(title: "Discover", subtitle: "Albums you haven’t heard in a while", icon: "sparkles", hue: 0.09, covers: "discover") {
                         guard let client = app.client, let albums = try? await client.albumList("random", size: 6) else { return }
                         var songs: [Song] = []
                         for a in albums { songs += ((try? await client.album(a.id).song) ?? []).shuffled().prefix(4) }
@@ -198,6 +207,7 @@ struct HomeView: View {
                         case .downloads:
                             CollectionCard(title: String(localized: "Downloads"), subtitle: String(localized: "\(app.downloads.index.songs.count) songs"),
                                            route: .downloads) { DownloadsArt() }
+                        case .timeMachine: EmptyView() // only at the top of the page
                         }
                     }
                 }
@@ -255,6 +265,7 @@ struct HomeView: View {
 enum QuickItem: Identifiable {
     case favorites
     case downloads
+    case timeMachine
     case playlist(Playlist)
     case album(Album)
 
@@ -262,6 +273,7 @@ enum QuickItem: Identifiable {
         switch self {
         case .favorites: "fav"
         case .downloads: "dl"
+        case .timeMachine: "tm"
         case .playlist(let p): "p" + p.id
         case .album(let a): "a" + a.id
         }
@@ -274,6 +286,8 @@ struct QuickTile: View {
     let item: QuickItem
     /// Off while the tile can't be seen: a title gliding along stands still and costs nothing
     var running = true
+    /// The time machine is no page of its own: its tile does this.
+    var onTimeMachine: () -> Void = {}
 
     /// This is what plays (or is paused) right now: its tile shows it.
     private var current: Bool {
@@ -281,33 +295,15 @@ struct QuickTile: View {
         switch item {
         case .favorites: return c.kind == .favorites
         case .downloads: return c.kind == .downloads
+        case .timeMachine: return c.kind == .timemachine
         case .playlist(let p): return c.kind == .playlist && c.id == p.id
         case .album(let a): return c.kind == .album && c.id == a.id
         }
     }
 
     var body: some View {
-        NavigationLink(value: route) {
-            HStack(spacing: 8) {
-                art.frame(width: 56, height: 56).clipped()
-                // Two lines if that is enough, otherwise one that glides along
-                ViewThatFits(in: .vertical) {
-                    Text(title).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.leading)
-                        .foregroundStyle(current ? Color.accent : .primary)
-                    MarqueeText(text: title, font: .system(size: 13, weight: .bold), color: current ? Color.accent : .primary, running: running)
-                }
-                .frame(maxHeight: 36) // two lines, not three
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 8)
-            }
-            .frame(height: 56)
-            .background(current ? Color.accent.opacity(0.22) : Color.elevated)
-            .overlay(alignment: .leading) { if current { Rectangle().fill(Color.accent).frame(width: 3) } }
-            // The small level meter sits in the corner of the tile, out of the way of cover and title
-            .overlay(alignment: .topTrailing) {
-                if current { PlayingBars(active: app.player.isPlaying).frame(width: 13, height: 9).padding(.top, 8).padding(.trailing, 9) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+        Group {
+            if let route { NavigationLink(value: route) { tile } } else { Button(action: onTimeMachine) { tile } }
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -316,10 +312,34 @@ struct QuickTile: View {
         }
     }
 
-    private var route: Route {
+    private var tile: some View {
+        HStack(spacing: 8) {
+            art.frame(width: 56, height: 56).clipped()
+            // Two lines if that is enough, otherwise one that glides along
+            ViewThatFits(in: .vertical) {
+                Text(title).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.leading)
+                    .foregroundStyle(current ? Color.accent : .primary)
+                MarqueeText(text: title, font: .system(size: 13, weight: .bold), color: current ? Color.accent : .primary, running: running)
+            }
+            .frame(maxHeight: 36) // two lines, not three
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 8)
+        }
+        .frame(height: 56)
+        .background(current ? Color.accent.opacity(0.22) : Color.elevated)
+        .overlay(alignment: .leading) { if current { Rectangle().fill(Color.accent).frame(width: 3) } }
+        // The small level meter sits in the corner of the tile, out of the way of cover and title
+        .overlay(alignment: .topTrailing) {
+            if current { PlayingBars(active: app.player.isPlaying).frame(width: 13, height: 9).padding(.top, 8).padding(.trailing, 9) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+
+    private var route: Route? {
         switch item {
         case .favorites: .favorites
         case .downloads: .downloads
+        case .timeMachine: nil
         case .playlist(let p): .playlist(p.id)
         case .album(let a): .album(a.id)
         }
@@ -329,6 +349,7 @@ struct QuickTile: View {
         switch item {
         case .favorites: String(localized: "Favorite songs")
         case .downloads: String(localized: "Downloads")
+        case .timeMachine: String(localized: "Time machine")
         case .playlist(let p): p.name
         case .album(let a): a.name
         }
@@ -338,6 +359,7 @@ struct QuickTile: View {
         switch item {
         case .favorites: FavoritesArt()
         case .downloads: DownloadsArt()
+        case .timeMachine: TimeMachineArt()
         case .playlist(let p): CoverView(id: p.coverArt ?? p.id, size: 120, corner: 0)
         case .album(let a): CoverView(id: a.coverArt ?? a.id, size: 120, corner: 0)
         }
@@ -386,6 +408,10 @@ struct MixCard: View {
     let icon: String
     let hue: Double
     var size: CGFloat = 150
+    /// Where its covers come from, see `CardCovers`.
+    var covers: String?
+    /// Shows this artist instead of covers.
+    var artist: String?
     let action: () async -> Void
     @State private var busy = false
 
@@ -396,19 +422,16 @@ struct MixCard: View {
             Task { await action(); busy = false }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                ZStack(alignment: .bottomLeading) {
-                    LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.75), Color(hue: hue + 0.06, saturation: 0.7, brightness: 0.35)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    // Small cards: the icon moves to the corner, so longer titles have room
-                    Image(systemName: icon).font(.system(size: size < 150 ? 22 : 44, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: size < 150 ? .topTrailing : .center)
-                        .padding(size < 150 ? 10 : 0)
-                    if busy { ProgressView().tint(.white).padding(10) }
-                    Text(title).font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).padding(10)
-                        .opacity(busy ? 0 : 1)
-                }
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                CardArt(icon: icon, hue: hue, size: size, key: covers, artist: artist)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(title).font(.system(size: size < 150 ? 15 : 17, weight: .heavy)).foregroundStyle(.white)
+                            .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                            .shadow(color: .black.opacity(0.4), radius: 3, y: 1).padding(10)
+                            .opacity(busy ? 0 : 1)
+                    }
+                    .overlay(alignment: .bottomLeading) { if busy { ProgressView().tint(.white).padding(10) } }
+                    .clipShape(RoundedRectangle(cornerRadius: 10 * Theme.shared.cardShape.scale))
+                    .contentShape(Rectangle()) // the covers reach over the edge, taps don't
                 Text(subtitle).font(.system(size: 13)).foregroundStyle(Color.subtle).lineLimit(2)
                     .frame(width: size, alignment: .leading)
             }
@@ -961,7 +984,7 @@ struct SearchView: View {
             } else {
                 if app.client != nil { Text("Browse all").font(.system(size: 17, weight: .bold)).padding(.top, 8) }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(genres, id: \.value) { GenreTile(genre: $0.value) }
+                    ForEach(genres, id: \.value) { GenreTile(genre: $0.value, songs: $0.songCount) }
                 }
                 if genres.isEmpty && app.isOnline && app.client != nil { ProgressView().frame(maxWidth: .infinity).padding(30) }
             }
@@ -1135,32 +1158,48 @@ struct SearchView: View {
 struct GenreTile: View {
     @Environment(AppModel.self) private var app
     let genre: String
-    @State private var coverId: String?
+    var songs: Int?
+    @State private var covers: [String] = []
 
     var body: some View {
         NavigationLink(value: Route.genre(genre)) {
             ZStack(alignment: .topLeading) {
                 color
-                if let coverId {
-                    CoverView(id: coverId, size: 200, corner: 4)
-                        .frame(width: 70)
-                        .rotationEffect(.degrees(25))
-                        .shadow(color: .black.opacity(0.35), radius: 4)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .offset(x: 16, y: 6)
+                LinearGradient(colors: [.white.opacity(0.16), .clear, .black.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [.white.opacity(0.3), .clear], center: .init(x: 0.86, y: 0.55), startRadius: 0, endRadius: 110)
+                // Two covers, one behind the other, reaching over the edge
+                ZStack {
+                    if covers.count > 1 { cover(covers[1], 66).rotationEffect(.degrees(-8)).offset(x: -34, y: 4).opacity(0.85) }
+                    if let first = covers.first { cover(first, 82).rotationEffect(.degrees(14)) }
                 }
-                Text(genre).font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                    .lineLimit(2).padding(12).padding(.trailing, 40)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 14, y: 14)
+                // The name stays readable where it meets the covers
+                LinearGradient(colors: [.black.opacity(0.3), .clear], startPoint: .leading, endPoint: .init(x: 0.7, y: 0.5))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(genre).font(.system(size: 17, weight: .heavy)).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.leading)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    if let songs, songs > 0 {
+                        Text("\(songs) songs").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
+                }
+                .padding(12).padding(.trailing, 52)
             }
-            .frame(height: 100)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(height: 112)
+            .clipShape(RoundedRectangle(cornerRadius: 10 * Theme.shared.cardShape.scale))
+            .contentShape(Rectangle()) // the covers reach over the edge, taps don't
         }
         .buttonStyle(.plain)
         // Not a .task: that is cancelled when the page is rebuilt (the tab tapped again) and the tile stays without a cover
         .onAppear {
-            guard coverId == nil else { return }
-            Task { coverId = try? await app.client?.albumList("byGenre", size: 1, genre: genre).first.map { $0.coverArt ?? $0.id } }
+            guard covers.isEmpty else { return }
+            Task { covers = await CardCovers.covers("genre:" + genre, app) }
         }
+    }
+
+    private func cover(_ id: String, _ width: CGFloat) -> some View {
+        CoverView(id: id, size: 200, corner: 6).frame(width: width).shadow(color: .black.opacity(0.45), radius: 6, y: 3)
     }
 
     /// Stable color per genre name, picked from a hand-made palette so neighbors rarely look alike.

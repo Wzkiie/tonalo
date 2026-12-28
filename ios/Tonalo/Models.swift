@@ -185,6 +185,15 @@ struct SearchBody: Codable { var artist: [Artist]?; var album: [Album]?; var son
 struct StructuredLyrics: Codable { var synced: Bool?; var line: [LyricLine]? }
 struct LyricsListBody: Codable { var structuredLyrics: [StructuredLyrics]? }
 
+/// What the server knows of its library: tells whether something was added, without fetching any lists.
+struct ScanStatus: Codable, Hashable {
+    var scanning: Bool?
+    var count: Int?
+    /// Navidrome only.
+    var folderCount: Int?
+    var lastScan: String?
+}
+
 /// Everything a Subsonic call can return – each endpoint fills one of these fields.
 struct Payload: Codable {
     let status: String
@@ -208,6 +217,7 @@ struct Payload: Codable {
     var genres: GenresBody?
     var playQueue: PlayQueue?
     var internetRadioStations: StationsBody?
+    var scanStatus: ScanStatus?
 }
 
 struct Envelope: Codable {

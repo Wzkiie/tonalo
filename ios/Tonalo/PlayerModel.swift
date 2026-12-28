@@ -11,7 +11,7 @@ final class PlayerModel {
 
     /// Where the queue came from, shown as "Playing from …" in the player.
     struct Context: Codable, Hashable {
-        enum Kind: String, Codable { case album, playlist, artist, favorites, search, mix, downloads, radio, dj, history }
+        enum Kind: String, Codable { case album, playlist, artist, favorites, search, mix, downloads, radio, dj, history, timemachine }
         var kind: Kind
         var id: String?
         var name: String
@@ -894,6 +894,7 @@ final class PlayerModel {
         if autoplay { preload() } // not for a queue restored on start that may never be played
         if autoplay, context?.kind == .radio { radio.refillIfNeeded() }
         if autoplay, context?.kind == .dj { dj.refillIfNeeded() }
+        if autoplay, context?.kind == .timemachine { TimeMachine.refillIfNeeded(self) }
     }
 
     /// The queue played to its end: similar songs follow, as a radio – unless nothing fitting comes back.

@@ -92,17 +92,17 @@ struct SmartRadioCards: View {
     var body: some View {
         let song = app.player.station == nil ? app.player.current : nil
         if app.player.dj.ready { DJCard(size: size) }
-        MixCard(title: "Your radio", subtitle: "Endless, based on your favorites", icon: "dot.radiowaves.left.and.right", hue: 0.52, size: size) {
+        MixCard(title: "Your radio", subtitle: "Endless, based on your favorites", icon: "dot.radiowaves.left.and.right", hue: 0.52, size: size, covers: "radio") {
             let favorites = ((try? await app.client?.starred().song) ?? []).shuffled()
             await app.player.radio.start(String(localized: "Your radio"), seedId: favorites.first?.id, seeds: Array(favorites.prefix(8)))
         }
         if let song, let name = song.artist {
-            MixCard(title: "More like \(name)", subtitle: "Radio from the song playing now", icon: "music.mic", hue: 0.75, size: size) {
+            MixCard(title: "More like \(name)", subtitle: "Radio from the song playing now", icon: "music.mic", hue: 0.75, size: size, artist: song.artistId) {
                 await app.player.radio.start(String(localized: "\(name) radio"), seedId: song.artistId ?? song.id, seeds: [song])
             }
         }
         ForEach(genres, id: \.value) { g in
-            MixCard(title: "\(g.value)", subtitle: "Genre radio", icon: "guitars", hue: stableHue(g.value), size: size) {
+            MixCard(title: "\(g.value)", subtitle: "Genre radio", icon: "guitars", hue: stableHue(g.value), size: size, covers: "genre:" + g.value) {
                 await app.player.radio.start(String(localized: "\(g.value) radio"), genre: g.value)
             }
         }

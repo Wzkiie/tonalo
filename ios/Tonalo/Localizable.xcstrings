@@ -8081,6 +8081,106 @@
         }
       }
     },
+    "%@s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@er"
+          }
+        }
+      }
+    },
+    "Decades" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahrzehnte"
+          }
+        }
+      }
+    },
+    "No songs from this time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Songs aus dieser Zeit."
+          }
+        }
+      }
+    },
+    "Start the journey" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reise starten"
+          }
+        }
+      }
+    },
+    "Time machine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitmaschine"
+          }
+        }
+      }
+    },
+    "Time machine %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitmaschine %@"
+          }
+        }
+      }
+    },
+    "TRAVELLING THROUGH TIME" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AUF ZEITREISE"
+          }
+        }
+      }
+    },
+    "Welcome to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Willkommen in"
+          }
+        }
+      }
+    },
+    "Years" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahre"
+          }
+        }
+      }
+    },
+    "Your library has no release years." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In deiner Bibliothek sind keine Jahresangaben."
+          }
+        }
+      }
+    },
     "Time for a trip through time" : {
       "localizations" : {
         "de" : {
