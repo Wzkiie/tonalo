@@ -28,8 +28,9 @@
 #tm-layer .tm-mode button.on { background: #fff; color: #000; }
 
 /* The years stand on a drum, the chosen one in front */
-.tm-wheel { position: relative; width: 100%; height: 36vh; margin: 2vh 0 0; perspective: 1400px; transform-style: preserve-3d; }
-#tm-layer .tm-year { position: absolute; left: 50%; top: 50%; font-size: 15vh; font-weight: 900; line-height: 1.1; white-space: nowrap; letter-spacing: -.04em; font-variant-numeric: tabular-nums;
+/* The years behind the front one lie behind this area, too: it must not take their clicks */
+.tm-wheel { pointer-events: none; position: relative; width: 100%; height: 36vh; margin: 2vh 0 0; perspective: 1400px; transform-style: preserve-3d; }
+#tm-layer .tm-year { pointer-events: auto; position: absolute; left: 50%; top: 50%; font-size: 15vh; font-weight: 900; line-height: 1.1; white-space: nowrap; letter-spacing: -.04em; font-variant-numeric: tabular-nums;
   color: transparent; -webkit-text-stroke: 2px hsla(var(--tm), 100%, 80%, .75); transition: transform .45s cubic-bezier(.2, .9, .25, 1), opacity .35s, filter .35s; }
 #tm-layer .tm-year.on { -webkit-text-stroke: 0 transparent; background: linear-gradient(180deg, #fff 30%, hsl(var(--tm), 100%, 72%) 68%, hsl(calc(var(--tm) + 55), 100%, 66%)); -webkit-background-clip: text; background-clip: text;
   filter: drop-shadow(0 0 34px hsla(var(--tm), 100%, 62%, .8)); }
@@ -53,6 +54,7 @@
   background: linear-gradient(180deg, #fff 30%, hsl(var(--tm), 100%, 72%) 68%, hsl(calc(var(--tm) + 55), 100%, 66%)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 46px hsla(var(--tm), 100%, 62%, .85)); }
 .tm-welcome { font-size: 26px; font-weight: 700; letter-spacing: .5em; text-transform: uppercase; margin-bottom: 3vh; visibility: hidden; }
 .tm-flash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff, hsla(var(--tm), 100%, 70%, .6) 35%, transparent 75%); }
+#tm-layer.travel .tm-year { pointer-events: none; }
 #tm-layer.travel .tm-choose, #tm-layer.travel .tm-title, #tm-layer.travel .tm-covers { opacity: 0; pointer-events: none; }
 #tm-layer.travel .tm-flight { opacity: 1; }
 #tm-layer.arrived .tm-welcome { visibility: visible; }
