@@ -27,15 +27,15 @@ async function until(what, f) {
   throw new Error('gave up waiting: ' + what);
 }
 
-// All platforms carry the same number (26.4 on the iPhone is 26.4.0 elsewhere). Only a warning: releasing is not this script's business
+// The first two places are the same on all platforms, the third one may differ (a fix for one device). Only a warning: releasing is not this script's business
 function versions() {
   const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), 'utf8'), found = {
     'LG TV': [JSON.parse(read('tv', 'app', 'appinfo.json')).version],
     'Windows and Mac': [JSON.parse(read('desktop', 'package.json')).version],
     'iPhone and Watch': [...new Set([...read('ios', 'Tonalo.xcodeproj', 'project.pbxproj').matchAll(/MARKETING_VERSION = "?([\d.]+)/g)].map((m) => m[1]))],
   };
-  const same = new Set(Object.values(found).flat().map((v) => (v + '.0.0').split('.').slice(0, 3).join('.'))).size === 1;
-  console.log((same ? 'VERSIONS: all the same' : 'VERSIONS: WARNING, not the same') + ' (' + Object.entries(found).map(([k, v]) => k + ' ' + v.join('/')).join(', ') + ')');
+  const same = new Set(Object.values(found).flat().map((v) => v.split('.').slice(0, 2).join('.'))).size === 1;
+  console.log((same ? 'VERSIONS: belong together' : 'VERSIONS: WARNING, the first two places differ') + ' (' + Object.entries(found).map(([k, v]) => k + ' ' + v.join('/')).join(', ') + ')');
 }
 
 (async () => {

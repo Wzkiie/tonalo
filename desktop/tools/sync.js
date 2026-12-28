@@ -1,4 +1,4 @@
-// Holt die App aus tv/ (dieselbe Oberfläche wie am TV) und den Dienst fürs iPhone, und übernimmt die Version.
+// Holt die App aus tv/ (dieselbe Oberfläche wie am TV) und den Dienst fürs iPhone.
 // Läuft vor "npm start" und "npm run dist" – die Kopien in web/, service/ und build/ gehören nicht ins Repo.
 const fs = require('fs'), path = require('path');
 const DESK = path.join(__dirname, '..'), TV = path.join(DESK, '..', 'tv');
@@ -24,12 +24,10 @@ fs.copyFileSync(path.join(DESK, '..', 'assets', 'icon-512.png'), path.join(DESK,
 // Das Stream-Deck-Plugin kommt mit in den Installer; die App kopiert es auf Wunsch in den Ordner des Stream Deck
 copy(path.join(DESK, '..', 'streamdeck', 'com.tonalo.sdPlugin'), path.join(DESK, 'build', 'streamdeck-plugin'));
 
-// Eine Version für TV und Windows: die aus tv/app/appinfo.json
-const version = JSON.parse(fs.readFileSync(path.join(TV, 'app', 'appinfo.json'), 'utf8')).version;
-const pkgFile = path.join(DESK, 'package.json');
-const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
-if (pkg.version !== version) {
-  pkg.version = version;
-  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
-  console.log('Version ' + version + ' übernommen');
+// The computers have their own version (package.json), because a fix can be for them alone. The copied app shows it instead of the TV's
+const version = JSON.parse(fs.readFileSync(path.join(DESK, 'package.json'), 'utf8')).version;
+for (const [file, pattern] of [['js/util.js', /(APP_VERSION = ')[^']+/], ['appinfo.json', /("version":\s*")[^"]+/]]) {
+  const f = path.join(DESK, 'web', file), text = fs.readFileSync(f, 'utf8');
+  if (!pattern.test(text)) throw new Error(file + ': version not found');
+  fs.writeFileSync(f, text.replace(pattern, (all, start) => start + version));
 }

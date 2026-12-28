@@ -227,11 +227,17 @@ In a desktop browser the UI scales to the window, and arrow keys, Enter and Esc 
 
 **Translations:** German is the source language. The code uses `T('German text')` and each file in `tv/app/js/lang/` maps those strings to another language. To add a language, copy `en.js`, translate it, and register it in `index.html` and `tv/app/js/i18n.js`. Corrections from native speakers are very welcome.
 
-**Releases:** bump the version in `tv/app/appinfo.json` and `tv/app/js/util.js`, commit, then push a tag (`git tag v1.5.1 && git push origin v1.5.1`). GitHub Actions builds the TV package, the Windows installer and the two Mac images and publishes them in one release.
+**Releases:** the first two places of the version (26.5) are the same on all devices, the third one belongs to the device, so a fix can go to one of them alone. Bump the version of the devices it is for, commit, then push a tag with that version (`git tag v26.5.1 && git push origin v26.5.1`):
+
+- **TV:** `tv/app/appinfo.json` and `tv/app/js/util.js`
+- **Windows and Mac:** `desktop/package.json`
+- **a new issue (26.6.0):** all of them, and the iPhone app
+
+A number is never used twice: the next fix takes the highest one of all devices plus one. GitHub Actions builds what has the version of the tag and leaves the rest as it is. The latest release always holds the current files of the TV, Windows and Mac; a fix for the TV alone gets its own release and replaces the `.ipk` in the latest one. *Release* in the Actions tab, started by hand, is a test run that ends in two drafts (`.github/release.js`).
 
 ### Windows app
 
-The screens come straight from `tv/app`; `tv/app/js/desktop.js` and `tv/app/css/desktop.css` hold what only applies on Windows (they do nothing on the TV). `desktop/` is the Electron shell around it: the window, the iPhone service from `tv/service` running in the main process, and updates through `electron-updater`. The version is always the TV app's.
+The screens come straight from `tv/app`; `tv/app/js/desktop.js` and `tv/app/css/desktop.css` hold what only applies on Windows (they do nothing on the TV). `desktop/` is the Electron shell around it: the window, the iPhone service from `tv/service` running in the main process, and updates through `electron-updater`. It has its own version in `desktop/package.json`, which `tools/sync.js` writes into the copied app.
 
 ```bash
 cd desktop && npm ci
@@ -239,7 +245,7 @@ npm start               # run it from source (copies tv/app into desktop/web fir
 npm run dist            # build the installer into desktop/dist
 ```
 
-The release workflow attaches the installer to the same release as the TV app, together with the `latest.yml` the installed apps read their updates from. The Mac images are built the same way (`npm run dist:mac` in `desktop/`), ad-hoc signed. Without a fixed signing identity `electron-updater` can't update them, so `desktop/mac-update.js` does: it checks the `.dmg` against the SHA-256 GitHub states for it, checks the app inside and swaps it in. *Windows-Testbuild* in the Actions tab builds an installer to try out without releasing anything.
+The release workflow attaches the installer to the release, together with the `latest.yml` the installed apps read their updates from. The Mac images are built the same way (`npm run dist:mac` in `desktop/`), ad-hoc signed. Without a fixed signing identity `electron-updater` can't update them, so `desktop/mac-update.js` does: it checks the `.dmg` against the SHA-256 GitHub states for it, checks the app inside and swaps it in. *Windows-Testbuild* in the Actions tab builds an installer to try out without releasing anything.
 
 ### iPhone app
 

@@ -1,34 +1,42 @@
 name: Release
 
-# Neues Release: Version in tv/app/appinfo.json erhöhen, committen, dann Tag pushen:
-#   git tag v1.4.1 && git push origin v1.4.1
+# One release for all devices, or only for the ones that need it (see release.js):
+#   everything:           version in tv/app/appinfo.json, tv/app/js/util.js and desktop/package.json
+#   only Windows and Mac: version in desktop/package.json
+#   only the TV:          version in tv/app/appinfo.json and tv/app/js/util.js
+# Commit, then push the tag: git tag v26.5.1 && git push origin v26.5.1
+# Started by hand (Actions -> Release -> Run workflow) it is a test run: made-up versions, two drafts, nothing gets published.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# One after the other: a release takes over files of the one before
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 # Fremde Actions auf feste Commits gepinnt (nicht auf Tags, die man umhängen kann) – schützt die Releases
 
 jobs:
-  release:
+  plan:
     runs-on: ubuntu-latest
+    outputs:
+      tv: ${{ steps.plan.outputs.tv }}
+      desktop: ${{ steps.plan.outputs.desktop }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.12'
-
-      - name: Version prüfen (Tag muss zu appinfo.json passen)
-        run: |
-          VERSION=$(python3 -c 'import json;print(json.load(open("tv/app/appinfo.json"))["version"])')
-          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME passt nicht zu appinfo.json ($VERSION)"; exit 1
-          fi
+      - name: What is this release for?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/release.js plan
 
       - name: JavaScript-Syntax prüfen
         run: for f in tv/app/js/*.js tv/app/js/lang/*.js tv/service/*.js desktop/*.js; do node --check "$f"; done
@@ -39,33 +47,40 @@ jobs:
       - name: Übersetzungen vollständig?
         run: node tv/tools/i18n_check.js
 
+  tv:
+    needs: plan
+    if: needs.plan.outputs.tv == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Test versions
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: node .github/release.js bump
+
       - name: IPK + Manifest bauen
         run: python3 tv/tools/build_ipk.py
 
-      - name: Release veröffentlichen
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          files: |
+          name: release-tv
+          path: |
             tv/dist/*.ipk
-          generate_release_notes: true
+            tv/dist/apps.json
+            tv/dist/*.manifest.json
+          if-no-files-found: error
+          retention-days: 3
 
-      # Die Paketliste für den Homebrew Channel liegt allein im Branch "repo" (ein Commit, wird jedes Mal ersetzt).
-      # Adresse für die Einstellungen dort: https://raw.githubusercontent.com/<repo>/repo/apps.json
-      - name: Homebrew-Channel-Repository aktualisieren
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/hbrepo" && cp tv/dist/apps.json tv/dist/*.manifest.json "$RUNNER_TEMP/hbrepo/"
-          cd "$RUNNER_TEMP/hbrepo"
-          git init -q -b repo
-          git add apps.json *.manifest.json
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Homebrew Channel: $GITHUB_REF_NAME"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
-
-  # Windows-App zum selben Release: Installer + latest.yml, aus der die installierten Apps ihr Update lesen
+  # Windows-App: Installer + latest.yml, aus der die installierten Apps ihr Update lesen
   windows:
-    needs: release
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -76,22 +91,30 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Test versions
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: node .github/release.js bump
+
       - name: Windows-App bauen
         working-directory: desktop
         run: |
           npm ci
           npm run dist
 
-      - name: An das Release hängen
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          files: |
+          name: release-windows
+          path: |
             desktop/dist/Tonalo-Setup-*.exe
             desktop/dist/latest.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
-  # Mac-App zum selben Release: zwei .dmg (Apple Silicon und Intel), nur ad-hoc signiert. Installierte Apps laden sie als Update (desktop/mac-update.js)
+  # Mac-App: zwei .dmg (Apple Silicon und Intel), nur ad-hoc signiert. Installierte Apps laden sie als Update (desktop/mac-update.js)
   mac:
-    needs: release
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -102,14 +125,49 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Test versions
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: node .github/release.js bump
+
       - name: Mac-App bauen
         working-directory: desktop
         run: |
           npm ci
           npm run dist:mac
 
-      - name: An das Release hängen
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          files: |
-            desktop/dist/Tonalo-*-mac-*.dmg
+          name: release-mac
+          path: desktop/dist/Tonalo-*-mac-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  # Homebrew Channel reads its package list from the branch "repo" (a single commit, replaced each time the TV app changes):
+  # https://raw.githubusercontent.com/<repo>/repo/apps.json
+  publish:
+    needs: [plan, tv, windows, mac]
+    # A device that is left out counts as skipped, that is fine. A failed one is not
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: out
+
+      - name: Test versions
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: node .github/release.js bump
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/release.js publish
