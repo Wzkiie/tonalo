@@ -111,7 +111,7 @@ var Remote = (function () {
       list.appendChild(h('div.dev-label', { text: T('Verbunden mit diesem Computer') }));
       var phones = Desktop.links();
       phones.forEach(function (p) {
-        list.appendChild(h('div.dev-row', null, Icon.el('phone'), h('span', null, p.device, h('span.muted', { text: ' · ' + (p.guest ? T('Gast der Jukebox') : T('Verbunden')) }))));
+        list.appendChild(h('div.dev-row', null, Icon.el(Link.deviceIcon(p.device)), h('span', null, p.device, h('span.muted', { text: ' · ' + (p.guest ? T('Gast der Jukebox') : T('Verbunden')) }))));
       });
       list.appendChild(h('p.dev-hint', { text: !Link.visible() ? T('Dieser Computer ist im Netzwerk gerade nicht sichtbar. Das änderst du in den Einstellungen.')
         : T('Öffne Tonalo auf dem iPhone im selben Netzwerk und wähle dort diesen Computer. Gäste treten so auch der Jukebox bei.') }));

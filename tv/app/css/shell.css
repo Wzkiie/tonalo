@@ -99,7 +99,7 @@ html.desktop #sidepanel .track { height: 80px; padding: 0 12px; }
 html.desktop #sidepanel .t-num, html.desktop #sidepanel .t-heart, html.desktop #sidepanel .t-dur { display: none; }
 html.desktop #sidepanel .t-more { width: 0; margin: 0; overflow: hidden; }
 html.desktop #sidepanel .track-row:hover .t-more, html.desktop #sidepanel .t-more.focused { width: 48px; }
-html.desktop.linked #dj-panel, html.desktop.remote #dj-panel { bottom: calc(var(--mini) + var(--linkbar) + 16px); }
+html.desktop.remote #dj-panel { bottom: calc(var(--mini) + var(--linkbar) + 16px); }
 
 /* ---------- Scrollbars ---------- */
 html.desktop .lib-rows::-webkit-scrollbar, html.desktop .sp-body::-webkit-scrollbar, html.desktop .np-lyrics::-webkit-scrollbar { width: 12px; }

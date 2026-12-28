@@ -837,8 +837,8 @@ var Desktop = (function () {
     window.addEventListener('resize', size);
     var hint = U.$('.users-hint');
     if (hint) hint.textContent = T('Rechtsklick: Konto verwalten');
-    linkbar = h('div#linkbar', null, Icon.el('phone'), h('span.lb-text'));
-    U.$('#main').appendChild(linkbar);
+    pill = h('button#linkpill.focusable.hidden', { onclick: function () { Remote.sheet(); } });
+    U.$('#topbar .top-side.end').insertBefore(pill, U.$('#topbar .nav-item[data-view="settings"]'));
     mini = volumeControl(false);
     U.$('.mp-right').insertBefore(mini, U.$('.mp-right').firstChild);
     var djBtn = h('button#mp-dj.mp-btn.focusable.nav-fallback.hidden', { title: 'DJ', onclick: djBarClick }, UI.icon('dj'));
@@ -853,10 +853,10 @@ var Desktop = (function () {
     setTimeout(pluginOffer, 5000);
   });
 
-  // ---------------- Unten: welche iPhones gerade verbunden sind
-  var linkbar = null, links = [];
+  // ---------------- In the top bar: which devices are connected right now, like on the TV. A click opens the list
+  var pill = null, links = [];
   function linked(list) {
-    if (!linkbar) return;
+    if (!pill) return;
     var own = [], guests = [];
     links = list || [];
     document.dispatchEvent(new CustomEvent('links'));
@@ -864,8 +864,16 @@ var Desktop = (function () {
     var parts = [];
     if (own.length) parts.push(T('Verbunden mit {name}', { name: own.join(', ') }));
     if (guests.length) parts.push(T('Jukebox-Gäste: {names}', { names: guests.join(', ') }));
-    U.$('.lb-text', linkbar).textContent = parts.join(' · ');
-    document.documentElement.classList.toggle('linked', parts.length > 0);
+    var names = own.concat(guests); // one's own before the guests of the jukebox
+    if (!names.length && Nav.current() === pill) Nav.focus(U.$('#nav-user'));
+    pill.innerHTML = '';
+    pill.classList.toggle('hidden', !names.length);
+    document.documentElement.classList.toggle('linked', names.length > 0); // colors the devices button in the player
+    if (!names.length) return;
+    pill.title = parts.join(' · ');
+    pill.appendChild(Icon.el(Link.deviceIcon(names[0])));
+    pill.appendChild(h('span.ellipsis', { text: names[0] }));
+    if (names.length > 1) pill.appendChild(h('b', { text: '+' + (names.length - 1) }));
   }
 
   return { showHeaders: showHeaders, tryHeaders: tryHeaders, commitHeaders: commitHeaders,

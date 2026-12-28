@@ -68,7 +68,8 @@ var Link = (function () {
     if (msg.connected) { if (U.desktop) Desktop.linked(msg.connected); else chip(msg.connected); }
   }
 
-  // Am TV: klein und dauerhaft in der Seitenleiste, welche Geräte gerade verbunden sind (am PC zeigt das die Leiste unten)
+  // Am TV: klein und dauerhaft in der Seitenleiste, welche Geräte gerade verbunden sind (am PC zeigt das die Leiste oben, desktop.js)
+  function deviceIcon(name) { return /mac|pc|laptop|book|desktop|windows/i.test(name) && !/iphone|ipad/i.test(name) ? 'laptop' : 'phone'; }
   function chip(list) {
     var el = U.$('#linkchip');
     if (!el) return;
@@ -77,8 +78,7 @@ var Link = (function () {
     var rows = (list || []).slice(0, 4);
     rows.forEach(function (p) {
       var name = p.guest ? T('{name} (Gast)', { name: p.device }) : p.device;
-      var computer = /mac|pc|laptop|book|desktop|windows/i.test(p.device) && !/iphone|ipad/i.test(p.device);
-      box.appendChild(U.h('div.lc-row', null, Icon.el(computer ? 'laptop' : 'phone'), U.h('span.ellipsis', { text: name })));
+      box.appendChild(U.h('div.lc-row', null, Icon.el(deviceIcon(p.device)), U.h('span.ellipsis', { text: name })));
     });
     el.classList.toggle('hidden', !rows.length);
     if (!U.desktop) TV.linked(list || []);
@@ -290,5 +290,5 @@ var Link = (function () {
   // Mit den iPhones geht auch der DJ, den eins von ihnen hier eingerichtet hat
   function forget() { U.ustore.set('phones', []); DJ.forget(); attach(); }
 
-  return { chip: chip, available: available, init: init, attach: attach, detach: detach, push: push, flush: flush, phones: phones, forget: forget, visible: visible, setVisible: setVisible };
+  return { chip: chip, deviceIcon: deviceIcon, available: available, init: init, attach: attach, detach: detach, push: push, flush: flush, phones: phones, forget: forget, visible: visible, setVisible: setVisible };
 })();

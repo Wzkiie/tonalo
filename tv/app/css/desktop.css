@@ -32,14 +32,17 @@ html.desktop .np-volume { position: absolute; left: 0; top: 50%; transform: tran
 html.desktop .np-volume .icon-btn { margin: 0 10px 0 0; }
 html.desktop .np-volume .mp-volume { width: 200px; background: linear-gradient(90deg, #fff var(--fill, 100%), rgba(255,255,255,.3) var(--fill, 100%)); }
 
-/* Unten über die ganze Breite, solange ein iPhone verbunden ist – wie „Läuft auf …“ bei anderen Playern */
+/* Oben neben den Einstellungen: welche Geräte gerade verbunden sind, wie am Fernseher */
+html.desktop #linkpill { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 260px; height: 46px; margin: 0 8px 0 16px; padding: 0 18px 0 14px;
+  border-radius: 23px; background: var(--elev); color: var(--fg); font-size: 20px; font-weight: 600; }
+html.desktop #linkpill.hidden { display: none; }
+html.desktop #linkpill:hover, html.desktop #linkpill.focused { background: var(--elev2); }
+html.desktop #linkpill .ic { width: 24px; height: 24px; flex: none; margin-right: 10px; color: var(--accent); }
+html.desktop #linkpill span { min-width: 0; }
+html.desktop #linkpill b { flex: none; margin-left: 10px; padding: 1px 9px; border-radius: 12px; font-size: 17px; background: rgba(255,255,255,.16); }
+
+/* Platz für die Leiste unten, solange ein anderes Gerät gesteuert wird */
 html.desktop { --linkbar: 0px; }
-html.desktop.linked { --linkbar: 40px; }
-html.desktop #linkbar { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: var(--linkbar); align-items: center; gap: 10px;
-  padding: 0 24px; background: var(--accent); color: #000; font-size: 20px; font-weight: 600; z-index: 6; }
-html.desktop.linked #linkbar { display: flex; }
-html.desktop #linkbar .ic { width: 22px; height: 22px; flex: none; }
-html.desktop #linkbar .lb-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 html.desktop #miniplayer { bottom: var(--linkbar); }
 html.desktop #sidebar, html.desktop #content { bottom: calc(var(--gap) + var(--linkbar)); }
 html.desktop #main.mini-on #sidebar, html.desktop #main.mini-on #content { bottom: calc(var(--mini) + var(--linkbar)); }
@@ -50,7 +53,6 @@ html.desktop #remotebar { display: none; position: absolute; left: 0; right: 0; 
 html.desktop.remote #remotebar { display: flex; }
 html.desktop { --remotebar: 52px; }
 html.desktop.remote { --linkbar: var(--remotebar); }
-html.desktop.remote #linkbar { display: none; }
 html.desktop #remotebar .ic { width: 24px; height: 24px; flex: none; }
 html.desktop #remotebar .rb-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 html.desktop #remotebar .btn { flex: none; height: 38px; padding: 0 16px; font-size: 18px; color: #000; border-color: rgba(0,0,0,.45); background: transparent; }
