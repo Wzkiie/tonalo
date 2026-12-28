@@ -3,7 +3,7 @@ var TimeMachine = (function () {
   'use strict';
   if (!U.desktop) return { open: function () {} };
   var h = U.h;
-  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, filling = false;
+  var layer = null, years = [], stops = [], at = 0, decades = false, travelling = 0, asleep = [], before = null, wheelAt = 0, wheelLast = 0, wheelWay = 0, wheelPeak = 0, filling = false, trips = 0, tabbed = false;
 
   // A sky of stars: drifting while choosing, streaks while travelling
   var speed = 1, frame = 0;
@@ -170,23 +170,24 @@ var TimeMachine = (function () {
   function arrive(stop, songs) {
     clearInterval(travelling);
     travelling = -1;
-    var mine = layer;
+    var mine = layer, trip = ++trips;
     var number = layer.querySelector('.tm-number');
     number.textContent = stop.name;
     speed = .4;
     layer.classList.add('arrived');
     var shown = new Promise(function (done) { setTimeout(done, 1300); });
     Promise.all([songs, shown]).then(function (r) {
-      if (layer !== mine) return; // closed on the way
+      if (layer !== mine || trip !== trips) return; // closed or turned back on the way
       if (!r[0].length) { U.toast(T('Keine Songs zum Abspielen')); back(); return; }
-      Player.playList(shuffled(r[0]), 0, { context: { kind: 'timemachine', name: T('Zeitmaschine {year}', { year: stop.name }), from: stop.from, to: stop.to } });
+      Player.playList(shuffled(r[0]), 0, { context: { kind: 'timemachine', name: T('Zeitmaschine {year}', { year: stop.name }), id: stop.from + '-' + stop.to } }); // the iPhone uses the same id
       close();
       App.go('nowplaying');
-    }).catch(function (e) { if (layer === mine) { back(); App.error(e); } });
+    }).catch(function (e) { if (layer === mine && trip === trips) { back(); App.error(e); } });
   }
 
   function back() {
     clearInterval(travelling);
+    trips++;
     travelling = 0;
     speed = 1;
     layer.classList.remove('travel', 'arrived');
@@ -199,7 +200,7 @@ var TimeMachine = (function () {
     if (!layer) return;
     clearInterval(travelling);
     travelling = 0;
-    document.removeEventListener('keydown', key, true);
+    window.removeEventListener('keydown', key, true);
     cancelAnimationFrame(frame);
     clearTimeout(coverTimer);
     layer.remove();
@@ -213,7 +214,10 @@ var TimeMachine = (function () {
   function key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var k = e.key;
-    if (k === 'Tab') return;
+    if (k === 'Tab') { tabbed = true; e.stopImmediatePropagation(); return; }
+    // A button chosen with Tab does what it says. After a click with the mouse Enter still starts the journey
+    if ((k === 'Enter' || k === ' ') && tabbed && layer.contains(document.activeElement)) { e.stopImmediatePropagation(); return; }
+    tabbed = false;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (k === 'Escape' || k === 'Backspace') { if (travelling) back(); else close(); }
@@ -223,20 +227,30 @@ var TimeMachine = (function () {
     else if (k === 'Enter' || k === ' ') travel();
   }
 
+  // One year per notch of a mouse wheel. A trackpad sends a stream that rolls on after the fingers are gone: a bit of way is
+  // needed for each year, and the rolling on (weaker than the push before it) doesn't count
   function wheel(e) {
     e.preventDefault();
-    var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (!d || Date.now() - wheelAt < 90) return;
-    wheelAt = Date.now();
-    select(at + (d > 0 ? 1 : -1));
+    var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = Date.now(), size;
+    if (e.deltaMode) d *= 40; // lines instead of pixels
+    size = Math.abs(d);
+    if (now - wheelLast > 160 || d * wheelWay < 0) wheelWay = wheelPeak = 0;
+    wheelLast = now;
+    wheelPeak = Math.max(size, wheelPeak * .97);
+    if (!d || size < wheelPeak * .5 || now - wheelAt < 130) return;
+    wheelWay += d;
+    if (Math.abs(wheelWay) < 80) return;
+    wheelAt = now;
+    select(at + (wheelWay > 0 ? 1 : -1));
+    wheelWay = 0;
   }
 
   function open() {
     if (layer) return;
     before = document.activeElement;
     decades = false;
-    travelling = 0;
-    layer = h('div#tm-layer.loading', { onwheel: wheel },
+    travelling = 0; tabbed = false;
+    layer = h('div#tm-layer.loading', { onwheel: wheel, onmousedown: function () { tabbed = false; } },
       h('canvas.tm-sky'), h('div.tm-covers'), h('div.tm-tunnel'), h('div.tm-flash'),
       h('button.tm-close', { title: T('Schließen'), onclick: close }, UI.icon('close')),
       h('div.tm-title', { text: T('Zeitmaschine') }),
@@ -253,7 +267,7 @@ var TimeMachine = (function () {
     document.body.appendChild(layer);
     speed = 1; shownStop = '';
     sky(layer.querySelector('.tm-sky'));
-    document.addEventListener('keydown', key, true);
+    window.addEventListener('keydown', key, true); // before the navigation of the page behind (nav.js), which listens on the document
     var mine = layer;
     loadYears().then(function (list) {
       if (layer !== mine) return;
@@ -267,10 +281,11 @@ var TimeMachine = (function () {
 
   // ---------------- The music of that year goes on until something else is played
   function topUp() {
-    var c = Player.context();
-    if (filling || !c || c.kind !== 'timemachine' || Player.queue().length - Player.index() > 15) return;
+    var c = Player.context(), range = c && c.kind === 'timemachine' && /^(\d+)-(\d+)$/.exec(c.id);
+    if (filling || !range || Player.remoteActive() || // another device plays: that one keeps it going
+      Player.queue().length - Player.index() > 15) return;
     filling = true;
-    API.randomSongs(150, undefined, c.from, c.to).then(function (songs) {
+    API.randomSongs(150, undefined, +range[1], +range[2]).then(function (songs) {
       filling = false;
       if (Player.context() !== c) return;
       var queue = Player.queue(), have = {}, recent = {};

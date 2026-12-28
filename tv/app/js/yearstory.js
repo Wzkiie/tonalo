@@ -542,7 +542,7 @@ var YearStory = (function () {
   function close() {
     if (!layer) return;
     clearInterval(timer);
-    document.removeEventListener('keydown', key, true);
+    window.removeEventListener('keydown', key, true);
     window.removeEventListener('resize', fit);
     Light.stop();
     layer.remove(); layer = null; face = null;
@@ -571,7 +571,7 @@ var YearStory = (function () {
     asleep = [].filter.call(document.body.children, function (el) { return !el.inert && el.id !== 'titlebar' && el.tagName !== 'SCRIPT'; });
     asleep.forEach(function (el) { el.inert = true; });
     document.body.appendChild(layer);
-    document.addEventListener('keydown', key, true);
+    window.addEventListener('keydown', key, true); // before nav.js, or Enter would press the page behind
     window.addEventListener('resize', fit);
     Light.start(light);
     Music.start();
