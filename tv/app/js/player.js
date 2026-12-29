@@ -245,11 +245,24 @@ var Player = (function () {
     var b = br;
     if (!b) return;
     clearTimeout(b.guard); clearTimeout(b.timer); clearTimeout(b.watch); clearTimeout(b.end);
-    try { b.src.stop(); } catch (e) { /* egal */ }
-    try { b.src.disconnect(); b.g.disconnect(); } catch (e) { /* egal */ }
-    try { b.src.buffer = null; } catch (e) { /* egal */ }
+    letGo(b.src, b.g);
     b.src = b.g = b.buf = null; // timers and handlers may still hold on to b
     br = null;
+  }
+  // On the TV the memory in use grew by about one preloaded beginning (14 MB) with every song. Probably its old browser never finishes a
+  // source that is disconnected right after stop(). So it comes to its end while still connected, then its sound is dropped.
+  function letGo(src, g) {
+    var gone = false;
+    function drop() {
+      if (gone) return;
+      gone = true;
+      src.onended = null;
+      try { src.disconnect(); g.disconnect(); } catch (e) { /* egal */ }
+      try { src.buffer = null; } catch (e) { /* egal */ }
+    }
+    src.onended = drop;
+    try { src.stop(); } catch (e) { /* egal */ }
+    setTimeout(drop, 1000);
   }
   // Pause, Spulen, Überspringen: die Brücke ist vorbei, der Player macht normal weiter
   function cancelBridge() { endBridge(); }
