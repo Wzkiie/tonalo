@@ -6,6 +6,7 @@ const APP = path.join(__dirname, '..', 'app');
 const PORT = +process.argv[2] || 4599;
 // Pre-rendered PNG covers for the iPhone app, which can't show SVG (see ios/tools/render_covers.swift)
 const COVERS = process.env.MOCK_COVERS;
+const MP3 = process.env.MOCK_MP3 ? fs.readFileSync(process.env.MOCK_MP3) : null, MP3_SECS = +process.env.MOCK_MP3_SECS || 60;
 
 // ---- deterministic random numbers, so the demo library looks the same every time
 let seed = 7;
@@ -43,7 +44,7 @@ ARTISTS.forEach((name, a) => {
       // MOCK_DUR=<s>: every song this long (with MOCK_WAV_SEC the same), for tests that wait for a song to count
       const dur = +process.env.MOCK_DUR || 150 + Math.floor(rnd() * 120);
       songs.push({ id: `s${a}_${b}_${t}`, title: pick(ADJ) + ' ' + pick(NOUN) + (process.env.MOCK_LONG && t % 2 ? ' (Extended Live Version, Remastered 2024)' : ''), album: al.name, albumId: id, artist: name,
-        artistId: ar.id, track: t, duration: dur, coverArt: id, suffix: process.env.MOCK_SUFFIX || 'flac', bitRate: 900 + Math.floor(rnd() * 300), year, genre });
+        artistId: ar.id, track: t, duration: MP3 ? MP3_SECS : dur, coverArt: id, suffix: MP3 && t % 2 ? 'mp3' : process.env.MOCK_SUFFIX || 'flac', bitRate: MP3 && t % 2 ? 320 : 900 + Math.floor(rnd() * 300), year, genre });
       songs[songs.length - 1].playCount = hash(songs[songs.length - 1].id) % 40;
       al.songCount++; al.duration += dur;
     }
@@ -203,6 +204,16 @@ function handle(req, res, u) {
           return res.end(short.subarray(st, en + 1));
         }
         if (process.env.MOCK_LOG) console.log('FULL stream', q.id, req.headers.range || '');
+      }
+      // MOCK_MP3=<file, 320 kbit/s> MOCK_MP3_SECS=<its length>: like Navidrome with a library of MP3 (odd tracks) and FLAC. An MP3 comes
+      // untouched, with byte ranges and whatever timeOffset says. A FLAC asked for as MP3 is converted: from timeOffset on, no ranges.
+      if (MP3) {
+        const song = songs.find((x) => x.id === q.id), raw = !song || song.suffix === 'mp3' || !q.format;
+        if (process.env.MOCK_LOG) console.log(raw ? 'RAW' : 'CONVERTED', q.id, 'timeOffset', q.timeOffset || 0, req.headers.range || '');
+        if (!raw) { res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'none' }); return res.end(MP3.subarray(Math.floor((+q.timeOffset || 0) * 40000))); }
+        const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || ''), from = m ? +m[1] || 0 : 0, to = m && m[2] ? Math.min(+m[2], MP3.length - 1) : MP3.length - 1;
+        res.writeHead(m ? 206 : 200, { 'Content-Type': 'audio/mpeg', 'Content-Length': to - from + 1, 'Accept-Ranges': 'bytes', ...(m ? { 'Content-Range': `bytes ${from}-${to}/${MP3.length}` } : {}) });
+        return res.end(MP3.subarray(from, to + 1));
       }
       // MOCK_CUT=<s>: the first answer for each song breaks off after <s> seconds of audio, like a dropped connection
       if (process.env.MOCK_CUT && !cutDone.has(q.id)) {

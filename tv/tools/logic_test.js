@@ -519,6 +519,35 @@ const tests = {
     U.ustore.clear('a');
     assert.strictEqual(w.LibraryYears.known().length, 0);
   },
+  // Navidrome sends an MP3 that is good enough untouched and ignores timeOffset: the player has to seek, or the song starts over
+  async 'an MP3 the server leaves as it is: never from the start again'() {
+    const { w, P, els } = browser(), a = els[0], wait = (ms) => new Promise((r) => setTimeout(r, ms || 20)), asked = [];
+    w.API.streamUrl = (id, o) => { asked.push(id); return 'http://x/stream?id=' + id + (o && o.offset ? '&timeOffset=' + Math.floor(o.offset) : ''); };
+    const song = (id, suffix, bitRate) => ({ id, title: id, duration: 200, suffix, bitRate });
+    const loaded = (length) => { a.duration = length; a.seekable = { length: 1, start: () => 0, end: () => length }; a.currentTime = 0; a.fire('loadedmetadata'); };
+    // Limited quality, then seeking
+    w.settings.maxBitRate = 320; w.settings.format = 'mp3';
+    P.playList([song('flac', 'flac', 900), song('mp3', 'mp3', 256), song('big', 'mp3', 320), song('unknown', 'mp3')], 0); loaded(200);
+    P.seek(60); assert.match(a.src, /flac&timeOffset=60/); loaded(140); assert.strictEqual(a.currentTime, 0); assert.strictEqual(P.position(), 60);
+    P.jump(1); loaded(200); P.seek(60); assert.ok(!/timeOffset/.test(a.src)); assert.strictEqual(a.currentTime, 60); assert.strictEqual(P.position(), 60);
+    w.settings.maxBitRate = 192; P.jump(2); loaded(200); P.seek(60); assert.match(a.src, /big&timeOffset=60/, 'above the limit: converted');
+    // Bit rate not known, and the whole song comes back: noticed by its length
+    P.jump(3); loaded(200); P.seek(60); assert.match(a.src, /timeOffset=60/); loaded(200); assert.strictEqual(a.currentTime, 60); assert.strictEqual(P.position(), 60);
+    // Crossfade on the TV: the player takes over at the spot the preloaded beginning has reached
+    for (const [suffix, bitRate] of [['mp3', 320], ['flac', 900]]) {
+      const node = () => ({ connect() {}, disconnect() {}, start() {}, stop() {}, gain: { setValueCurveAtTime() {}, setValueAtTime() {}, cancelScheduledValues() {} } }), t0 = Date.now();
+      w.AudioContext = function () { return { state: 'running', get currentTime() { return (Date.now() - t0) / 1000; }, createBufferSource: node, createGain: node, decodeAudioData: (b, ok) => ok({ duration: 24 }) }; };
+      w.AbortController = AbortController; w.Uint8Array = Uint8Array; w.Float32Array = Float32Array;
+      w.fetch = async () => { let n = 0; return { ok: true, body: { getReader: () => ({ read: async () => (n++ ? { done: true } : { value: new Uint8Array(100) }) }) } }; };
+      w.settings.maxBitRate = 0; w.settings.crossfade = 6;
+      P.playList([song('first', 'flac', 900), song('next', suffix, bitRate)], 0); loaded(200); a.paused = false;
+      a.currentTime = 180; a.fire('timeupdate'); await wait(); // preload
+      a.currentTime = 199.4; a.fire('timeupdate'); a.fire('ended'); await wait();
+      assert.strictEqual(P.current().id, 'next');
+      const at = +(/timeOffset=(\d+)/.exec(a.src) || [0, 0])[1]; assert.strictEqual(at > 0, suffix === 'flac', a.src);
+      loaded(200 - at); assert.ok(at + a.currentTime >= 3, suffix + ' goes on at ' + (at + a.currentTime)); P.stop();
+    }
+  },
   // The TV: more songs of the same years, also for a journey that came from the iPhone, and only while it is the one that plays
   async 'time machine on the TV: more music, name in its language'() {
     const { w, P, els } = browser(), asked = [];

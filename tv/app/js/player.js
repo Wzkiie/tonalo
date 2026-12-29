@@ -130,7 +130,8 @@ var Player = (function () {
     var nb = queue[ni], a = acx();
     if (!nb || !a || (prep && prep.id === nb.id) || !window.fetch || !window.AbortController) return;
     var p = prep = { id: nb.id, buf: null, state: 'loading' };
-    var want = Math.ceil((crossfadeSecs() + 30) * 45000), ctl = new AbortController(), chunks = [], got = 0;
+    // As much as the change can need, not more: decoded, each second takes 0.35 MB, and the TV restarts apps that need too much
+    var rate = (untouched(nb, 320, 'mp3') ? +nb.bitRate : 320) * 125, want = Math.ceil((crossfadeSecs() + 18) * rate * 1.1), ctl = new AbortController(), chunks = [], got = 0;
     function fail(e) { if (prep === p) p.state = 'fail'; console.warn('Überblenden: Vorladen fehlgeschlagen', e && e.message || e); }
     fetch(API.streamUrl(nb.id, { maxBitRate: 320, format: 'mp3' }), { signal: ctl.signal }).then(function (res) {
       if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
@@ -138,7 +139,10 @@ var Player = (function () {
       return (function pump() {
         return rd.read().then(function (x) {
           if (x.done) return;
-          chunks.push(x.value); got += x.value.length;
+          // The cover inside an untouched MP3 comes before the sound and can be larger than all of it
+          var v = x.value;
+          if (!got && v.length > 10 && v[0] === 73 && v[1] === 68 && v[2] === 51) want += Math.min(12e6, (v[6] << 21) + (v[7] << 14) + (v[8] << 7) + v[9]);
+          chunks.push(v); got += v.length;
           if (got >= want) { ctl.abort(); return; }
           return pump();
         });
@@ -147,6 +151,7 @@ var Player = (function () {
       if (prep !== p) return;
       var bytes = new Uint8Array(got), o = 0, i;
       for (i = 0; i < chunks.length; i++) { bytes.set(chunks[i], o); o += chunks[i].length; }
+      chunks = null;
       a.decodeAudioData(bytes.buffer, function (buf) { if (prep === p) { p.buf = buf; p.state = 'ready'; } }, fail);
     }).catch(fail);
   }
@@ -199,17 +204,18 @@ var Player = (function () {
     if (!b) return;
     clearTimeout(b.timer); clearTimeout(b.watch);
     b.armed = false;
-    b.H = Math.ceil(b.a.currentTime - b.t0 + LEAD);
+    var seeks = untouched(queue[b.ni], 320, 'mp3'); // takes a little longer than a stream that starts there
+    b.H = Math.ceil(b.a.currentTime - b.t0 + LEAD + (seeks ? 1 : 0) + b.retry);
     if (b.retry > 2 || b.H + 4 > b.buf.duration) { bridgeFail(); return; }
-    offset = b.H; pendingSeek = 0;
+    offset = seeks ? 0 : b.H; pendingSeek = seeks ? b.H : 0;
     setDip('hold', 15);
-    audio.src = API.streamUrl(b.id, { maxBitRate: 320, format: 'mp3', offset: b.H });
+    audio.src = API.streamUrl(b.id, { maxBitRate: 320, format: 'mp3', offset: offset });
     b.watch = setTimeout(function () { if (br === b && !b.playing) { console.warn('Überblenden: Übergabe hängt'); bridgeFail(); } }, 12000);
   }
   // Das Element hat den Song geladen: gestartet wird es erst, wenn der Puffer fast an seiner Stelle ist
   function bridgeCanPlay() {
     var b = br;
-    if (!b || b.phase !== 'handoff' || b.armed) return;
+    if (!b || b.phase !== 'handoff' || b.armed || pendingSeek || audio.seeking) return;
     b.armed = true;
     var wait = b.H - (b.a.currentTime - b.t0) - playLat();
     if (wait < -0.1) { b.retry++; console.warn('Überblenden: Player zu spät (' + wait.toFixed(2) + ' s), neuer Anlauf'); aimElement(); return; }
@@ -224,7 +230,7 @@ var Player = (function () {
     var b = br;
     if (!b || b.phase !== 'handoff' || !b.armed || b.playing) return;
     b.playing = true; clearTimeout(b.watch);
-    var tt = b.a.currentTime, eps = (tt - b.t0) - (b.H + (audio.currentTime || 0)), i, down = new Float32Array(64);
+    var tt = b.a.currentTime, eps = (tt - b.t0) - (offset + (audio.currentTime || 0)), i, down = new Float32Array(64);
     U.store.set('xfPlayLat', Math.max(0, Math.min(0.8, rawLat() + eps + biasLat())));
     for (i = 0; i < 64; i++) down[i] = Math.cos(Math.PI / 2 * i / 63) * b.base;
     b.g.gain.cancelScheduledValues(tt);
@@ -240,7 +246,9 @@ var Player = (function () {
     if (!b) return;
     clearTimeout(b.guard); clearTimeout(b.timer); clearTimeout(b.watch); clearTimeout(b.end);
     try { b.src.stop(); } catch (e) { /* egal */ }
-    try { b.g.disconnect(); } catch (e) { /* egal */ }
+    try { b.src.disconnect(); b.g.disconnect(); } catch (e) { /* egal */ }
+    try { b.src.buffer = null; } catch (e) { /* egal */ }
+    b.src = b.g = b.buf = null; // timers and handlers may still hold on to b
     br = null;
   }
   // Pause, Spulen, Überspringen: die Brücke ist vorbei, der Player macht normal weiter
@@ -340,6 +348,17 @@ var Player = (function () {
     U.toast(k.toUpperCase().replace('|HD', ' (Hi-Res)') + ' → MP3', 4000);
   }
   function transcoding() { return !!settings().maxBitRate || fellBack(); }
+  // A file that already is what was asked for (MP3, not above that bit rate) comes from Navidrome untouched, and timeOffset does
+  // nothing: the stream starts at 0:00 again. The spot is then found by seeking, as with an original.
+  var noSeekId = null; // turned out that this one can't be sought in: the server does convert it
+  function untouched(s, max, format) {
+    return !!s && noSeekId !== s.id && !!max && +s.bitRate > 0 && +s.bitRate <= +max && (s.suffix || '').toLowerCase() === (format || 'mp3');
+  }
+  // Does the server start the current song later when asked to? If not, the player has to seek
+  function byOffset() {
+    var max = settings().maxBitRate;
+    return transcoding() && !untouched(current(), max || 320, max ? settings().format : 'mp3');
+  }
   // Position zum Weitermachen: nur kurz gemerkt (Anruf, kurze Pause), nicht nach Stunden oder Tagen
   var RESUME_MS = 30 * 60 * 1000;
   var OFFER_MS = 3 * 60 * 60 * 1000; // so lange gilt die Warteschlange eines anderen Geräts als Angebot
@@ -353,8 +372,8 @@ var Player = (function () {
     fallbackId = cur.id;
     learnFor = noLearn || outageId === cur.id ? null : cur.id; // the song already played as original: the format is fine, don't count it
     var at = Math.floor(pendingSeek || position());
-    offset = at > 1 ? at : 0;
-    pendingSeek = 0;
+    offset = at > 1 && byOffset() ? at : 0;
+    pendingSeek = at > 1 && !offset ? at : 0;
     audio.src = API.streamUrl(cur.id, { maxBitRate: 320, format: 'mp3', offset: offset });
     var q = audio.play();
     if (q && q.catch) q.catch(function () { /* egal */ });
@@ -460,7 +479,7 @@ var Player = (function () {
     var opts = { maxBitRate: settings().maxBitRate, format: settings().format };
     if (fellBack() && !opts.maxBitRate) { opts.maxBitRate = 320; opts.format = 'mp3'; }
     if (startAt > 1) {
-      if (transcoding()) { opts.offset = startAt; offset = Math.floor(startAt); }
+      if (byOffset()) { opts.offset = startAt; offset = Math.floor(startAt); }
       else pendingSeek = startAt;
     }
     // After a break, a new address: the browser's media cache would otherwise hand back the same broken-off copy
@@ -680,7 +699,7 @@ var Player = (function () {
     sec = Math.max(0, d ? Math.min(sec, d - 1) : sec);
     // Nothing loaded yet (just started): play begins at the new spot
     if (!audio.src) { if (current()) { pendingSeek = sec; savePos(Math.floor(sec)); emit('time'); } return; }
-    if (transcoding()) {
+    if (byOffset()) {
       var wasPaused = audio.paused, counted = scrobbled;
       load(sec, !wasPaused);
       scrobbled = counted; // same listen: seeking doesn't count it again
@@ -1113,6 +1132,9 @@ var Player = (function () {
   players.forEach(function (el) {
     function listen(name, fn) { el.addEventListener(name, function () { if (el === audio) fn(); }); }
     listen('loadedmetadata', function () {
+      // Asked to start later, but as long as the whole song: it was sent from its beginning (untouched, its bit rate wasn't known)
+      var len = audio.duration, full = !station && current() ? +current().duration : 0;
+      if (offset > 1 && full && isFinite(len) && Math.abs(len - full) < Math.abs(len - (full - offset))) { pendingSeek = offset; offset = 0; }
       if (!pendingSeek) return;
       var to = pendingSeek, sk = audio.seekable, ok = false;
       try { audio.currentTime = to; } catch (e) { /* egal */ }
@@ -1120,7 +1142,8 @@ var Player = (function () {
       try { ok = !sk.length; for (var i = 0; i < sk.length; i++) if (sk.start(i) <= to && sk.end(i) >= to) ok = true; } catch (e) { ok = true; }
       // The server can't seek in this stream (no byte ranges, e.g. converting on the fly): the element would start at 0:00.
       // Ask the server to start there instead (timeOffset, as MP3 like retryAsMp3).
-      if (!ok && !transcoding() && current()) { fallbackId = current().id; var keep = scrobbled; load(to, !audio.paused, true); scrobbled = keep; return; }
+      if (!ok && br && br.phase === 'handoff') { noSeekId = br.id; aimElement(); return; }
+      if (!ok && !byOffset() && current()) { fallbackId = noSeekId = current().id; var keep = scrobbled; load(to, !audio.paused, true); scrobbled = keep; return; }
       pendingSeek = 0;
     });
     listen('playing', function () {
@@ -1136,6 +1159,7 @@ var Player = (function () {
     });
     listen('waiting', function () { emit('state'); });
     listen('canplay', function () { bridgeCanPlay(); });
+    listen('seeked', function () { if (audio.readyState >= 3) bridgeCanPlay(); });
     listen('ended', function () {
       if (station) { emit('state'); return; }
       if (br && br.phase === 'overlap') { bridgeAfterEnd(); return; }
