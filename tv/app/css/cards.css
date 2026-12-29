@@ -1,0 +1,109 @@
+/* Colored cards and tiles with real covers, as on the iPhone (ios/Tonalo/Views/CardArt.swift). Built in js/ui.js: cardArt, genreTile,
+   shortcut. Only on the computer so far; written so that the TV (Chromium 68) can take it over: no inset, no gap in a flexbox, no
+   min(), max(), clamp(), no aspect-ratio. */
+
+/* ---- Radio cards: a glowing gradient with rings, three covers fanned out, the title on it */
+html.desktop .art { position: relative; padding-top: 100%; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.4);
+  background:
+    radial-gradient(circle closest-side at 50% 40%, transparent calc(52.5% - 2px), rgba(255,255,255,.13) calc(52.5% - 1px), rgba(255,255,255,.13) calc(52.5% + 1px), transparent calc(52.5% + 2px),
+      transparent calc(105% - 2px), rgba(255,255,255,.12) calc(105% - 1px), rgba(255,255,255,.12) calc(105% + 1px), transparent calc(105% + 2px),
+      transparent calc(157.5% - 2px), rgba(255,255,255,.1) calc(157.5% - 1px), rgba(255,255,255,.1) calc(157.5% + 1px), transparent calc(157.5% + 2px),
+      transparent calc(210% - 2px), rgba(255,255,255,.08) calc(210% - 1px), rgba(255,255,255,.08) calc(210% + 1px), transparent calc(210% + 2px)),
+    radial-gradient(circle farthest-side at 85% 2%, var(--a3), transparent 85%),
+    linear-gradient(135deg, var(--a1), var(--a2)); }
+html.desktop .art-icon { position: absolute; color: #fff; transition: opacity .3s; }
+html.desktop .art-icon .ic { display: block; width: 100%; height: 100%; }
+html.desktop .has-art .art-icon { opacity: 0; }
+html.desktop .art .art-icon { left: 32%; top: 23%; width: 36%; height: 36%; opacity: .94; }
+html.desktop .art.has-art .art-icon { opacity: 0; }
+
+html.desktop .art-fan { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; transform: scale(.92); transition: opacity .3s ease-out, transform .3s ease-out; }
+html.desktop .has-art .art-fan { opacity: 1; transform: none; }
+html.desktop .art-cv { position: absolute; border-radius: 7px; overflow: hidden; background: #282828; box-shadow: 0 5px 14px rgba(0,0,0,.45); transition: transform .3s ease-out; }
+html.desktop .art-cv img, html.desktop .art-face img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+html.desktop .art-cv.c0 { left: 25%; top: 15%; width: 50%; height: 50%; }
+html.desktop .art-cv.c1 { left: 5%; top: 23%; width: 40%; height: 40%; transform: rotate(-13deg); }
+html.desktop .art-cv.c2 { left: 55%; top: 23%; width: 40%; height: 40%; transform: rotate(13deg); }
+/* Only two of them: side by side, neither in the middle */
+html.desktop .n2 > .art-cv.c0 { left: 41%; top: 17%; width: 46%; height: 46%; transform: rotate(8deg); }
+html.desktop .n2 > .art-cv.c1 { left: 12%; top: 20%; width: 42%; height: 42%; transform: rotate(-9deg); }
+html.desktop .art-face { position: absolute; left: 22%; top: 10%; width: 56%; height: 56%; border-radius: 50%; overflow: hidden; background: #282828; border: 3px solid rgba(255,255,255,.85);
+  box-sizing: border-box; box-shadow: 0 5px 16px rgba(0,0,0,.4); transition: transform .3s ease-out; }
+
+html.desktop .art-shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: linear-gradient(180deg, transparent 50%, rgba(0,0,0,.4) 70%, rgba(0,0,0,.74) 100%); }
+html.desktop .art .card-title { position: absolute; left: 16px; right: 14px; bottom: 14px; margin: 0; max-height: 2.28em; overflow: hidden; color: #fff; font-size: 26px; font-weight: 800;
+  line-height: 1.14; letter-spacing: -.01em; word-wrap: break-word; text-shadow: 0 1px 4px rgba(0,0,0,.45); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html.desktop .art .card-title.long { font-size: 21px; }
+html.desktop .art .live-badge { position: absolute; left: 12px; top: 12px; }
+html.desktop .art-card .card-sub { margin-top: 12px; }
+/* The title is where the play button used to be */
+html.desktop .card.art-card .card-play { top: 26px; right: 26px; }
+html.desktop .radio-card.art-card.playing .card-title { color: #fff; }
+html.desktop .art-card.playing .art { box-shadow: 0 0 0 4px var(--accent), 0 6px 18px rgba(0,0,0,.4); }
+html.desktop .art-card.playing .card-sub { color: var(--accent-hi); }
+
+/* ---- Small tiles at the top of the home page */
+html.desktop .shortcut { position: relative; overflow: hidden; }
+html.desktop .shortcut .tile-art { color: #fff; }
+html.desktop .shortcut .tile-art .ic { filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
+html.desktop .tile-art.liked { color: #fff; background: radial-gradient(circle at 85% 0, rgba(255,255,255,.35), transparent 65%), linear-gradient(135deg, var(--accent), var(--accent-deep)); }
+html.desktop .tile-art.shuffle { background: radial-gradient(circle at 85% 0, rgba(255,255,255,.3), transparent 65%), linear-gradient(135deg, hsl(203, 75%, 48%), hsl(232, 66%, 30%)); }
+html.desktop .tile-art.book { background: radial-gradient(circle at 85% 0, rgba(255,255,255,.3), transparent 65%), linear-gradient(135deg, hsl(32, 82%, 50%), hsl(12, 70%, 29%)); }
+html.desktop .shortcut .tile-art.dj { background: radial-gradient(circle at 85% 0, rgba(255,255,255,.3), transparent 65%), linear-gradient(135deg, hsl(322, 68%, 54%), hsl(345, 70%, 25%)); }
+html.desktop .tile-art.time { background:
+  radial-gradient(circle at 14% 20%, rgba(255,255,255,.9) 1px, transparent 2.4px), radial-gradient(circle at 82% 14%, rgba(255,255,255,.9) 1.4px, transparent 2.9px),
+  radial-gradient(circle at 90% 62%, rgba(255,255,255,.85) .8px, transparent 2.1px), radial-gradient(circle at 10% 70%, rgba(255,255,255,.85) 1.4px, transparent 2.9px),
+  radial-gradient(circle at 36% 9%, rgba(255,255,255,.8) .7px, transparent 2px), radial-gradient(circle at 68% 90%, rgba(255,255,255,.85) 1.1px, transparent 2.5px),
+  radial-gradient(circle at 28% 92%, rgba(255,255,255,.8) .7px, transparent 2px), linear-gradient(135deg, hsl(248, 60%, 36%), hsl(316, 68%, 56%)); }
+/* Its music plays */
+html.desktop .shortcut.playing { background-color: var(--accent-soft); }
+html.desktop .shortcut.playing::after { content: ''; position: absolute; left: 0; top: 0; width: 5px; height: 100%; background: var(--accent-hi); }
+html.desktop .shortcut.playing .label { color: var(--accent-hi); margin-right: 46px; }
+html.desktop .tile-eq { display: none; position: absolute; right: 16px; top: 50%; width: 22px; height: 20px; margin-top: -10px; }
+html.desktop .shortcut.playing .tile-eq { display: block; }
+html.desktop .tile-eq i { position: absolute; bottom: 0; width: 5px; height: 100%; border-radius: 2px; background: var(--accent-hi); transform-origin: 50% 100%; animation: tile-eq .9s ease-in-out infinite alternate; }
+html.desktop .tile-eq i:nth-child(1) { left: 0; animation-delay: -.5s; }
+html.desktop .tile-eq i:nth-child(2) { left: 8px; animation-delay: -1.2s; animation-duration: .7s; }
+html.desktop .tile-eq i:nth-child(3) { left: 16px; animation-delay: -.2s; animation-duration: 1.1s; }
+html.desktop .still .tile-eq i { animation-play-state: paused; opacity: .7; }
+@keyframes tile-eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+
+/* ---- Genres: name on the left, two covers reaching over the corner on the right */
+html.desktop .genre-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-gap: 20px; }
+html.desktop .art-genre { position: relative; display: block; height: 186px; padding: 20px 22px; border-radius: 12px; overflow: hidden; text-align: left;
+  background-image: radial-gradient(circle at 88% 55%, rgba(255,255,255,.3), transparent 62%), linear-gradient(135deg, rgba(255,255,255,.18), transparent 45%, rgba(0,0,0,.42)); }
+html.desktop .art-genre.focused { transform: none; }
+html.desktop .art-genre .art-icon { right: -14px; bottom: -22px; width: 132px; height: 132px; opacity: .3; transform: rotate(14deg); }
+html.desktop .art-genre.has-art .art-icon { opacity: 0; }
+html.desktop .genre-pics { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s ease-out; }
+html.desktop .has-art .genre-pics { opacity: 1; }
+html.desktop .genre-pics .art-cv.c0 { left: auto; top: auto; right: -24px; bottom: -24px; width: 138px; height: 138px; transform: rotate(14deg); }
+html.desktop .genre-pics .art-cv.c1 { left: auto; top: auto; right: 58px; bottom: -34px; width: 112px; height: 112px; transform: rotate(-8deg); }
+html.desktop .genre-shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: linear-gradient(100deg, rgba(0,0,0,.42) 15%, rgba(0,0,0,.2) 50%, transparent 72%); }
+html.desktop .art-genre .genre-name { position: relative; width: 74%; max-height: 2.3em; overflow: hidden; font-size: 29px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; word-wrap: break-word;
+  text-shadow: 0 1px 4px rgba(0,0,0,.4); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html.desktop .art-genre .genre-name.long { font-size: 22px; max-height: 3.45em; -webkit-line-clamp: 3; }
+html.desktop .art-genre .genre-sub { position: relative; left: auto; bottom: auto; margin-top: 7px; font-size: 20px; font-weight: 500; opacity: .88; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+
+/* ---- Under the mouse, or chosen with the keys: the covers fan out a little more */
+html.desktop .art-card:hover .c0, html.desktop:not(.mouse) .art-card.focused .c0 { transform: translateY(-4%) scale(1.04); }
+html.desktop .art-card:hover .c1, html.desktop:not(.mouse) .art-card.focused .c1 { transform: translate(-7%, 2%) rotate(-18deg); }
+html.desktop .art-card:hover .c2, html.desktop:not(.mouse) .art-card.focused .c2 { transform: translate(7%, 2%) rotate(18deg); }
+html.desktop .art-card:hover .n2 > .c0, html.desktop:not(.mouse) .art-card.focused .n2 > .c0 { transform: translateX(5%) rotate(12deg); }
+html.desktop .art-card:hover .n2 > .c1, html.desktop:not(.mouse) .art-card.focused .n2 > .c1 { transform: translateX(-5%) rotate(-13deg); }
+html.desktop .art-card:hover .art-face, html.desktop:not(.mouse) .art-card.focused .art-face { transform: scale(1.05); }
+html.desktop .art-genre:hover .c0, html.desktop:not(.mouse) .art-genre.focused .c0 { transform: translate(-5%, -5%) rotate(9deg) scale(1.04); }
+html.desktop .art-genre:hover .c1, html.desktop:not(.mouse) .art-genre.focused .c1 { transform: translate(-7%, -5%) rotate(-13deg) scale(1.03); }
+@media (prefers-reduced-motion: reduce) {
+  html.desktop .art-cv, html.desktop .art-face, html.desktop .art-fan, html.desktop .genre-pics, html.desktop .art-icon { transition: none !important; }
+  html.desktop .art-card .art-fan > .art-face { transform: none !important; }
+  html.desktop .art-fan > .art-cv.c0 { transform: none !important; }
+  html.desktop .art-fan > .art-cv.c1 { transform: rotate(-13deg) !important; }
+  html.desktop .art-fan > .art-cv.c2 { transform: rotate(13deg) !important; }
+  html.desktop .art-fan.n2 > .art-cv.c0 { transform: rotate(8deg) !important; }
+  html.desktop .art-fan.n2 > .art-cv.c1 { transform: rotate(-9deg) !important; }
+  html.desktop .genre-pics > .art-cv.c0 { transform: rotate(14deg) !important; }
+  html.desktop .genre-pics > .art-cv.c1 { transform: rotate(-8deg) !important; }
+  html.desktop .tile-eq i { animation: none; }
+  html.desktop .tile-eq i:nth-child(1) { height: 60%; } html.desktop .tile-eq i:nth-child(3) { height: 40%; }
+}

@@ -133,7 +133,7 @@ var UI = (function () {
       title: a.name || a.title,
       sub: (a.year ? a.year + ' • ' : '') + (a.artist || ''),
       onClick: function () { App.go('album', { id: a.id }); },
-      onPlay: function () { API.album(a.id).then(function (x) { var s = U.asArray(x.song); if (s.length) Player.playList(s, 0); }).catch(App.error); },
+      onPlay: function () { API.album(a.id).then(function (x) { var s = U.asArray(x.song); if (s.length) Player.playList(s, 0, from('album', a.name || a.title, a.id)); }).catch(App.error); },
       onOptions: function () { Menus.album(a); }
     });
   }
@@ -190,8 +190,12 @@ var UI = (function () {
   }
 
   // Bild für Radiosender und Endlos-Radios: Farbverlauf (fest pro Name) mit Symbol, als Bild-Adresse
-  function radioArt(name, iconName) {
+  function radioHue(name) {
     var hue = parseInt(md5(String(name || '').toLowerCase()).slice(0, 6), 16) % 360;
+    return U.desktop && hue > 115 && hue < 165 ? hue + 60 : hue; // no bright green
+  }
+  function radioArt(name, iconName) {
+    var hue = radioHue(name);
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
       '<stop offset="0" stop-color="hsl(' + hue + ',62%,46%)"/><stop offset="1" stop-color="hsl(' + ((hue + 40) % 360) + ',68%,22%)"/>' +
       '</linearGradient></defs><rect width="120" height="120" fill="url(#g)"/>' +
@@ -199,7 +203,174 @@ var UI = (function () {
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
+  // ---- Colored cards and tiles with real covers, as on the iPhone (ios/Tonalo/Views/CardArt.swift). Looks: css/cards.css.
+  // Only on the computer so far. For the TV: drop the U.desktop here and in views.js, and the html.desktop in cards.css
+
+  // The covers for them, asked for once per account and kept in memory only. Four requests at once, no more
+  var CardCovers = (function () {
+    var kept = {}, running = {}, waiting = [], busy = 0;
+    function account() { var a = App.account(); return a ? a.id : ''; }
+    function ask(key) {
+      if (key !== 'favorites') return API.albumList('byGenre', 6, 0, { genre: key.slice(6) }).then(function (l) { return l.map(function (a) { return a.coverArt || a.id; }); });
+      // One per album, or a favorite album shows up three times
+      return API.starred().then(function (s) {
+        var seen = {}, list = [];
+        s.songs.forEach(function (x) { var k = x.albumId || x.id; if (!seen[k] && list.length < 6) { seen[k] = 1; list.push(x.coverArt || x.albumId || x.id); } });
+        return list;
+      });
+    }
+    function next() {
+      while (busy < 4 && waiting.length) run(waiting.shift());
+    }
+    function run(job) {
+      // The API always asks for the account of the moment: covers of one never end up with the other
+      if (account() !== job.account) { job.fail(new Error('account changed')); return; }
+      busy++;
+      ask(job.key).then(function (list) {
+        if (account() !== job.account) throw new Error('account changed');
+        return list;
+      }).then(job.done, job.fail).then(function () { busy--; next(); });
+    }
+    // key: "favorites" or "genre:<name>"
+    function get(key) {
+      var me = account(), id = me + '|' + key;
+      if (kept[id]) return Promise.resolve(kept[id]);
+      if (!running[id]) {
+        running[id] = new Promise(function (done, fail) { waiting.push({ account: me, key: key, done: done, fail: fail }); });
+        // Without favorites it asks again next time: the first one may have come since
+        running[id].then(function (list) { delete running[id]; if (list.length || key !== 'favorites') kept[id] = list; }, function () { delete running[id]; });
+        next();
+      }
+      return running[id];
+    }
+    return { get: get };
+  })();
+
+  // Calls fn once el is really on screen (the covers of a list load 600 px ahead, too early for a request per tile)
+  var eyes = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      eyes.unobserve(en.target);
+      var fn = en.target._seen;
+      en.target._seen = null;
+      if (fn) fn();
+    });
+  }) : null;
+  function whenSeen(el, fn) { if (!eyes) { fn(); return; } el._seen = fn; eyes.observe(el); }
+
+  // A loaded picture, or null if there is none
+  function picture(id, size, artist) {
+    return new Promise(function (done) {
+      var img = h('img', { alt: '' });
+      if (artist) img.crossOrigin = 'anonymous';
+      img.onload = function () { done(artist && isPlaceholder(img) ? null : img); };
+      img.onerror = function () { done(null); };
+      img.src = API.cover(id, size);
+    });
+  }
+  // The first ones that can be shown: albums without a cover are left out
+  function pictures(ids, count) {
+    var good = [], rest = ids.slice();
+    function round() {
+      var some = rest.splice(0, count - good.length);
+      if (!some.length) return Promise.resolve(good);
+      return Promise.all(some.map(function (id) { return picture(id, 200); })).then(function (list) {
+        list.forEach(function (img) { if (img) good.push(img); });
+        return round();
+      });
+    }
+    return round();
+  }
+  // Puts them into the box in one go, the first in front. Until then (or without any) the big icon stands there; nothing moves aside
+  function showCovers(el, box, key, count) {
+    whenSeen(el, function () {
+      CardCovers.get(key).then(function (ids) { return pictures(ids, count); }).then(function (list) {
+        if (!list.length) return;
+        box.classList.add('n' + list.length);
+        for (var i = list.length - 1; i >= 0; i--) box.appendChild(h('div.art-cv.c' + i, null, list[i]));
+        box.offsetWidth; // so that they fade in
+        el.classList.add('has-art');
+      }).catch(function () { /* the icon stays, the next time the page is built it tries again */ });
+    });
+  }
+
+  function hsl(hue, s, l, a) { return 'hsla(' + (Math.round(hue + 360) % 360) + ',' + s + '%,' + l + '%,' + (a === undefined ? 1 : a) + ')'; }
+  // o: title, hue, icon, live, covers (key of CardCovers) or artist (id, its picture)
+  function cardArt(o) {
+    var fan = h('div.art-fan'), el = h('div.art', null, h('div.art-icon', null, icon(o.icon || 'radio')), fan, h('div.art-shade'),
+      o.live ? h('span.live-badge', { text: 'LIVE' }) : null,
+      h('div.card-title' + (longName(o.title, 11, 24) ? '.long' : ''), { text: o.title }));
+    el.style.setProperty('--a1', hsl(o.hue, 59, 57));
+    el.style.setProperty('--a2', hsl(o.hue + 32, 67, 18));
+    el.style.setProperty('--a3', hsl(o.hue - 25, 100, 75, .75));
+    if (o.covers) showCovers(el, fan, o.covers, 3);
+    else if (o.artist) {
+      whenSeen(el, function () {
+        picture(o.artist, 300, true).then(function (img) {
+          if (!img) return;
+          fan.appendChild(h('div.art-face', null, img));
+          fan.offsetWidth;
+          el.classList.add('has-art');
+        });
+      });
+    }
+    return el;
+  }
+  function longName(name, word, all) {
+    return String(name).length > all || String(name).split(/[\s-]+/).some(function (w) { return w.length > word; });
+  }
+
+  // A genre has one color everywhere, the same as on the iPhone (GenreTile in BrowseViews.swift; only its green is a blue here)
+  var GENRE_COLORS = ['#C2410C', '#7C3AED', '#0E7490', '#BE185D', '#1D4ED8', '#B45309', '#4D7C0F', '#9D174D',
+    '#0F766E', '#6D28D9', '#B91C1C', '#1E40AF', '#A16207', '#7E22CE', '#0369A1', '#C026D3'];
+  function genreColor(name) {
+    var n = 7;
+    Array.from(String(name).toLowerCase()).forEach(function (c) { n = (n * 31 + c.codePointAt(0)) % 2147483648; });
+    return GENRE_COLORS[n % GENRE_COLORS.length];
+  }
+  function hueOf(hex) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    if (!d) return 0;
+    return 60 * (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  }
+  function genreTile(g) {
+    var pics = h('div.genre-pics'), name = g.value, songs = g.songCount || 0;
+    var el = h('button.genre.art-genre.focusable', { title: longName(name, 10, 20) ? name : null, onclick: function () { App.go('genre', { name: name }); } },
+      h('div.art-icon', null, icon('genre')), pics, h('div.genre-shade'),
+      h('div.genre-name' + (longName(name, 10, 20) ? '.long' : ''), { text: name }),
+      songs || g.albumCount ? h('div.genre-sub', { text: songs ? T.n(songs, '{n} Song', '{n} Songs') : T.n(g.albumCount, '{n} Album', '{n} Alben') }) : null);
+    el.style.backgroundColor = genreColor(name);
+    showCovers(el, pics, 'genre:' + name, 2);
+    return el;
+  }
+
+  // ---- Where the music comes from: goes along with the queue, the names of the kinds are those of the iPhone. For playList(…, …, from(…))
+  function from(kind, name, id, opts) {
+    var o = opts || {};
+    if (U.desktop) o.context = { kind: kind, name: name || '', id: id };
+    return o;
+  }
+  // The tile or card whose music plays (or is paused) shows it
+  function marks(el, is) { if (U.desktop) { el._from = is; mark(el); } return el; }
+  function mark(el) {
+    el.classList.toggle('playing', !!el._from());
+    el.classList.toggle('still', Book.active() ? !Book.playing() : Player.paused());
+  }
+  function refreshTiles() { U.$$('.shortcut, .radio-card').forEach(function (el) { if (el._from) mark(el); }); }
+  function playsFrom(kind, id, name) {
+    return function () {
+      var c = Player.context();
+      return !!c && !Book.active() && !Player.station() && c.kind === kind && (!id || c.id === id) && (!name || c.name === name);
+    };
+  }
+
   function radioCard(o) {
+    if (U.desktop) {
+      if (o.hue === undefined) o.hue = radioHue(o.artName || o.title);
+      var c = h('button.card.radio-card.art-card.focusable', { onclick: o.onClick, title: longName(o.title, 11, 24) ? o.title : null }, cardArt(o), h('span.card-play', null, icon('play')), h('div.card-sub', { text: o.sub || '' }));
+      if (o.onOptions) c.addEventListener('options', o.onOptions);
+      return o.from ? marks(c, o.from) : c;
+    }
     var el = h('button.card.radio-card.focusable', { onclick: o.onClick },
       h('div.cover', null, h('img.loaded', { alt: '', src: radioArt(o.artName || o.title, o.icon) }), o.live ? h('span.live-badge', { text: 'LIVE' }) : null),
       h('span.card-play', null, icon('play')),
@@ -214,12 +385,14 @@ var UI = (function () {
   function stationCard(st, list) {
     var cur = Player.station();
     return radioCard({ title: st.name, sub: T('Live-Radio'), live: true, playing: cur && cur.id === st.id,
+      from: function () { var s = Player.station(); return !!s && s.id === st.id; },
       onClick: function () { Player.playStation(st, list); App.go('nowplaying'); } });
   }
 
   // Endlos-Radios: aus den Favoriten, aus dem laufenden Song und je Genre
   function smartRadioCards(genres) {
     var cards = [radioCard({ title: T('Dein Radio'), sub: T('Endlos, nach deinen Lieblingssongs'), icon: 'heartFill', artName: 'your radio',
+      hue: 187, covers: 'favorites', from: playsFrom('radio', null, T('Dein Radio')),
       onClick: function () {
         API.starred().then(function (s) {
           var seeds = U.shuffle(s.songs).slice(0, 10);
@@ -229,15 +402,18 @@ var UI = (function () {
     // Der DJ steht vorn, wenn er vom iPhone aus eingerichtet ist
     if (DJ.ready()) {
       cards.unshift(radioCard({ title: 'DJ', sub: T('Sets aus deiner Bibliothek'), icon: 'dj', artName: 'tonalo dj',
+        hue: 317, from: playsFrom('dj'),
         onClick: function () { DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); }); }, onOptions: function () { Menus.dj(); } }));
     }
     var cur = Player.current();
     if (cur && cur.artist) {
       cards.push(radioCard({ title: T('Mehr wie {name}', { name: cur.artist }), sub: T('Radio zum Song, der gerade läuft'), artName: cur.artist,
+        hue: 270, icon: U.desktop ? 'artist' : undefined, artist: cur.artistId,
         onClick: function () { Menus.radio(cur.id, cur); } }));
     }
     genres.forEach(function (g) {
       cards.push(radioCard({ title: g.value, sub: T('Genre-Radio'), icon: 'genre', artName: g.value,
+        hue: hueOf(genreColor(g.value)), covers: 'genre:' + g.value, from: playsFrom('radio', null, g.value),
         onClick: function () { Radio.start(g.value, { genre: g.value }).then(function (ok) { if (ok) App.go('nowplaying'); }); } }));
     });
     return cards;
@@ -252,9 +428,10 @@ var UI = (function () {
   // Schnellzugriff-Kachel (Startseite)
   function shortcut(opts) {
     var art = opts.art ? h('div.tile-art.' + opts.art.cls, null, icon(opts.art.icon)) : cover(opts.coverId, 120);
-    var el = h('button.shortcut.focusable', { onclick: opts.onClick, dataset: { sub: opts.sub || '' } }, art, h('span.label.ellipsis', { text: opts.label }));
+    var el = h('button.shortcut.focusable', { onclick: opts.onClick, dataset: { sub: opts.sub || '' } }, art, h('span.label.ellipsis', { text: opts.label }),
+      U.desktop ? h('span.tile-eq', null, h('i'), h('i'), h('i')) : null);
     if (opts.onOptions) el.addEventListener('options', opts.onOptions);
-    return el;
+    return opts.from ? marks(el, opts.from) : el;
   }
 
   // ---- Reihe mit „Alle anzeigen“
@@ -323,7 +500,7 @@ var UI = (function () {
       var num = opts.numbers === 'track' ? (s.track || i + 1) : i + 1;
       var openMenu = function () { Menus.song(s, opts.menuExtra ? opts.menuExtra(i) : null); };
       // A list can be sorted: what plays follows the order on screen
-      var play = function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, U.desktop || opts.sortable ? songs.indexOf(s) : i); };
+      var play = function () { if (opts.onPlay) opts.onPlay(i); else Player.playList(songs, U.desktop || opts.sortable ? songs.indexOf(s) : i, opts.from ? opts.from() : undefined); };
       var row = h('button.track.focusable' + (playing ? '.playing' : ''),
         { onclick: function (e) { if (!U.desktop || !Handling.click(e, row)) play(); }, dataset: { id: s.id } },
         h('span.t-num', null, h('span', { text: num }), Icon.el('play', 24, 'play'), Icon.el('bars', 24, 'eq')),
@@ -442,6 +619,7 @@ var UI = (function () {
   function refreshPlaying() {
     var cur = Player.current();
     U.$$('.track').forEach(function (el) { el.classList.toggle('playing', !!cur && el.dataset.id === cur.id); });
+    if (U.desktop) refreshTiles();
   }
 
   // ---- Buttons
@@ -553,7 +731,8 @@ var UI = (function () {
     row: row, grid: grid, staticGrid: staticGrid, trackList: trackList, refreshPlaying: refreshPlaying, setHeart: setHeart, toggleSong: toggleSong,
     button: button, chip: chip, iconBtn: iconBtn, playBig: playBig, setIcon: setIcon, header: header, loading: loading,
     modal: modal, closeModal: closeModal, modalOpen: modalOpen, confirm: confirm, prompt: prompt,
-    radioArt: radioArt, radioCard: radioCard, stationCard: stationCard, smartRadioCards: smartRadioCards, radioGenres: radioGenres
+    radioArt: radioArt, radioCard: radioCard, stationCard: stationCard, smartRadioCards: smartRadioCards, radioGenres: radioGenres,
+    genreTile: genreTile, genreColor: genreColor, from: from, playsFrom: playsFrom, marks: marks, refreshTiles: refreshTiles
   };
 })();
 
@@ -634,8 +813,8 @@ var Menus = (function () {
   function album(a) {
     function withSongs(fn) { API.album(a.id).then(function (al) { fn(U.asArray(al.song)); }).catch(App.error); }
     UI.modal(null, [
-      { icon: 'play', label: T('Abspielen'), action: function () { withSongs(function (s) { Player.playList(s, 0); }); } },
-      { icon: 'shuffle', label: T('Zufallswiedergabe'), action: function () { withSongs(function (s) { Player.playList(s, 0, { shuffle: true }); }); } },
+      { icon: 'play', label: T('Abspielen'), action: function () { withSongs(function (s) { Player.playList(s, 0, UI.from('album', a.name, a.id)); }); } },
+      { icon: 'shuffle', label: T('Zufallswiedergabe'), action: function () { withSongs(function (s) { Player.playList(s, 0, UI.from('album', a.name, a.id, { shuffle: true })); }); } },
       { icon: 'playNext', label: T('Als Nächstes abspielen'), action: function () { withSongs(Player.playNext); } },
       { icon: 'addQueue', label: T('Zur Warteschlange hinzufügen'), action: function () { withSongs(Player.enqueue); } },
       DJ.ready() ? { icon: 'dj', label: T('DJ ab hier starten'), action: function () { withSongs(function (s) { djFrom(s, a.name); }); } } : null,

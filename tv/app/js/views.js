@@ -68,27 +68,25 @@ var Views = (function () {
       el.appendChild(U.desktop ? h('h1.page-title', { text: greeting() }) : TV.homeHead(el, greeting()));
       if (U.desktop) el.appendChild(YearStory.banner());
       var tiles = [
-        UI.shortcut({ art: { cls: 'liked', icon: 'heartFill' }, label: T('Favoriten'), onClick: function () { App.go('starred'); } }),
-        UI.shortcut({ art: { cls: 'mix', icon: 'shuffle' }, label: T('Zufallsmix'), onClick: function () {
-          API.randomSongs(150).then(function (s) { Player.playList(s, 0); App.go('nowplaying'); }).catch(App.error);
+        UI.shortcut({ art: { cls: 'liked', icon: 'heartFill' }, label: T('Favoriten'), from: UI.playsFrom('favorites'), onClick: function () { App.go('starred'); } }),
+        UI.shortcut({ art: { cls: 'mix.shuffle', icon: 'shuffle' }, label: T('Zufallsmix'), from: UI.playsFrom('mix', 'shuffle'), onClick: function () {
+          API.randomSongs(150).then(function (s) { Player.playList(s, 0, UI.from('mix', T('Zufallsmix'), 'shuffle')); App.go('nowplaying'); }).catch(App.error);
         } })
       ];
-      // On the TV right beside the favorites
-      if (!U.desktop) {
-        var machine = UI.shortcut({ art: { cls: 'mix', icon: 'clock' }, label: T('Zeitmaschine'), sub: T('Musik aus einem Jahr oder Jahrzehnt'), onClick: function () { TimeMachine.open(); } });
-        machine.classList.add('tm-tile');
-        tiles.splice(1, 0, machine);
-      }
+      // Right beside the favorites
+      var machine = UI.shortcut({ art: { cls: 'mix.time', icon: 'clock' }, label: T('Zeitmaschine'), sub: U.desktop ? '' : T('Musik aus einem Jahr oder Jahrzehnt'),
+        from: UI.playsFrom('timemachine'), onClick: function () { TimeMachine.open(); } });
+      if (!U.desktop) machine.classList.add('tm-tile');
+      tiles.splice(1, 0, machine);
       // Der DJ ganz vorn: spielt er gerade, geht es zu ihm – sonst stellt er jedes Mal ein neues Set zusammen
-      if (U.desktop) tiles.push(UI.shortcut({ art: { cls: 'mix', icon: 'clock' }, label: T('Zeitmaschine'), onClick: function () { TimeMachine.open(); } }));
-      if (DJ.ready()) tiles.unshift(UI.shortcut({ art: { cls: 'dj', icon: 'dj' }, label: DJ.playing() && !Player.paused() && DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', onClick: function () {
+      if (DJ.ready()) tiles.unshift(UI.shortcut({ art: { cls: 'dj', icon: 'dj' }, from: UI.playsFrom('dj'), label: DJ.playing() && !Player.paused() && DJ.line() ? T('DJ · {name}', { name: DJ.line() }) : 'DJ', onClick: function () {
         if (DJ.playing() && !Player.paused()) { App.go('nowplaying'); return; }
         DJ.start().then(function (ok) { if (ok) App.go('nowplaying'); });
       }, onOptions: function () { Menus.dj(); } }));
       var cur = Player.current();
       if (cur) tiles.push(UI.shortcut({ coverId: cur.coverArt || cur.albumId, label: T('Weiterhören: {title}', { title: cur.title }), sub: cur.artist, onClick: function () { Player.play(); App.go('nowplaying'); } }));
       recent.slice(0, 8 - tiles.length - (ABS.connected() ? 1 : 0)).forEach(function (a) {
-        tiles.push(UI.shortcut({ coverId: a.coverArt || a.id, label: a.name, sub: a.artist, onClick: function () { App.go('album', { id: a.id }); }, onOptions: function () { Menus.album(a); } }));
+        tiles.push(UI.shortcut({ coverId: a.coverArt || a.id, label: a.name, sub: a.artist, from: UI.playsFrom('album', a.id), onClick: function () { App.go('album', { id: a.id }); }, onOptions: function () { Menus.album(a); } }));
       });
       var shortcutBox = h('div.shortcuts.nav-container', null, tiles);
       el.appendChild(shortcutBox);
@@ -98,7 +96,7 @@ var Views = (function () {
           var it = r && r.libraryItems && r.libraryItems[0];
           if (!it || shortcutBox.children.length >= 8) return;
           var ep = it.recentEpisode, name = (ep && ep.title) || (it.media && it.media.metadata && it.media.metadata.title) || '';
-          shortcutBox.appendChild(UI.shortcut({ art: { cls: 'mix', icon: 'book' }, label: T('Hörbuch weiterhören: {title}', { title: name }), onClick: function () {
+          shortcutBox.appendChild(UI.shortcut({ art: { cls: 'mix.book', icon: 'book' }, from: Book.active, label: T('Hörbuch weiterhören: {title}', { title: name }), onClick: function () {
             BookViews.start(it.id, ep ? ep.id : null, null); App.go('bookplayer');
           } }));
         }).catch(function () { });
@@ -116,7 +114,7 @@ var Views = (function () {
         el.appendChild(UI.row(types[i][0], items, UI.albumCard, function () { App.go('albums', { sort: type }); }));
       });
     });
-    return { el: el };
+    return { el: el, update: function (evt) { if (U.desktop && /^(bk)?(track|state|mode)$/.test(evt)) UI.refreshTiles(); } };
   }
 
   function greeting() {
@@ -224,22 +222,23 @@ var Views = (function () {
         meta: [artistLink, al.year ? String(al.year) : null, T.n(songs.length, '{n} Song, {dur}', '{n} Songs, {dur}', { dur: U.fmtDuration(al.duration) })]
       }));
       el.appendChild(h('div.action-bar.nav-container', null,
-        UI.playBig(function () { Player.playList(songs, 0); }, true),
-        UI.iconBtn('shuffle', function () { Player.playList(songs, 0, { shuffle: true }); }, T('Zufällig')),
+        UI.playBig(function () { Player.playList(songs, 0, mine()); }, true),
+        UI.iconBtn('shuffle', function () { Player.playList(songs, 0, mine({ shuffle: true })); }, T('Zufällig')),
         heartBtn('album', al),
         UI.iconBtn('addQueue', function () { Player.enqueue(songs); }, T('Zur Warteschlange')),
         UI.iconBtn('more', function () { Menus.album(al); }, T('Mehr'))
       ));
+      function mine(opts) { return UI.from('album', al.name, al.id, opts); }
       var discs = {};
       songs.forEach(function (s) { discs[s.discNumber || 1] = true; });
       if (Object.keys(discs).length > 1) {
         Object.keys(discs).sort(function (a, b) { return a - b; }).forEach(function (d) {
           el.appendChild(h('h2.section-title', { text: 'CD ' + d }));
           var sub = songs.filter(function (s) { return String(s.discNumber || 1) === d; });
-          el.appendChild(UI.trackList(sub, { numbers: 'track', onPlay: function (i) { Player.playList(songs, songs.indexOf(sub[i])); } }));
+          el.appendChild(UI.trackList(sub, { numbers: 'track', onPlay: function (i) { Player.playList(songs, songs.indexOf(sub[i]), mine()); } }));
         });
       } else {
-        el.appendChild(UI.trackList(songs, { numbers: 'track' }));
+        el.appendChild(UI.trackList(songs, { numbers: 'track', from: mine }));
       }
       if (al.genre) el.appendChild(h('p.muted', { style: 'margin-top:30px;font-size:20px', text: [al.genre, al.year].filter(Boolean).join(' • ') }));
     });
@@ -344,6 +343,7 @@ var Views = (function () {
   function genreTiles(list) {
     var grid = h('div.genre-grid.nav-container');
     list.forEach(function (g, i) {
+      if (U.desktop) { grid.appendChild(UI.genreTile(g)); return; }
       grid.appendChild(h('button.genre.focusable', {
         style: 'background:' + tileColor(i),
         onclick: function () { App.go('genre', { name: g.value, color: tileColor(i) }); }
@@ -363,7 +363,7 @@ var Views = (function () {
 
   function genre(params) {
     var el = view('detail');
-    UI.heroBg(el, null, hexRgb(params.color || '#535353'));
+    UI.heroBg(el, null, hexRgb(U.desktop ? UI.genreColor(params.name) : params.color || '#535353'));
     el.appendChild(h('div.hero', { style: 'padding-top:80px' }, h('div.hero-info', null,
       h('div.hero-type', { text: T('Genre') }),
       h('h1.hero-title' + (titleClass(params.name) ? '.' + titleClass(params.name) : ''), { text: params.name })
@@ -394,6 +394,7 @@ var Views = (function () {
     return {
       el: el,
       update: function (evt) {
+        if (U.desktop) { if (/^(bk)?(track|state|mode)$/.test(evt)) UI.refreshTiles(); return; }
         if (evt !== 'track') return;
         var st = Player.station();
         U.$$('.radio-card', el).forEach(function (c) { c.classList.remove('playing'); });
@@ -408,17 +409,18 @@ var Views = (function () {
     UI.heroBg(el, null, [80, 56, 160]);
     async(el, API.starred(), function (s) {
       var art = h('div.tile-art.liked', { style: 'width:100%;height:100%' }, Icon.el('heartFill', 120));
+      function mine(opts) { return UI.from('favorites', T('Favoriten'), undefined, opts); }
       var me = App.account();
       el.appendChild(hero({ type: T('Sammlung'), title: T('Favoriten'), art: art,
         meta: [me ? h('span', { style: 'color:#fff;font-weight:700', text: me.user }) : null, T.n(s.songs.length, '{n} Song', '{n} Songs')] }));
       if (s.songs.length) {
         var bar = h('div.action-bar.nav-container', null,
-          UI.playBig(function () { Player.playList(s.songs, 0); }, true),
-          UI.iconBtn('shuffle', function () { Player.playList(s.songs, 0, { shuffle: true }); }, T('Zufällig')),
-          s.songs.length >= 4 ? UI.iconBtn('sparkle', function () { Player.playList(s.songs, 0, { shuffle: true, smart: true }); }, T('Smart Shuffle')) : null
+          UI.playBig(function () { Player.playList(s.songs, 0, mine()); }, true),
+          UI.iconBtn('shuffle', function () { Player.playList(s.songs, 0, mine({ shuffle: true })); }, T('Zufällig')),
+          s.songs.length >= 4 ? UI.iconBtn('sparkle', function () { Player.playList(s.songs, 0, mine({ shuffle: true, smart: true })); }, T('Smart Shuffle')) : null
         );
         el.appendChild(bar);
-        el.appendChild(UI.trackList(s.songs, { showCover: true, showAlbum: true, sortable: 'starred', bar: bar }));
+        el.appendChild(UI.trackList(s.songs, { showCover: true, showAlbum: true, sortable: 'starred', bar: bar, from: mine }));
       } else {
         el.appendChild(h('div.empty', { text: T(U.desktop ? 'Noch keine Favoriten. Rechtsklick auf einen Song → „Zu Favoriten hinzufügen“.' : 'Noch keine Favoriten. Gelbe Taste auf einem Song → „Zu Favoriten hinzufügen“.') }));
       }
