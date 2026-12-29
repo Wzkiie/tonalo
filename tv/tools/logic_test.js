@@ -548,6 +548,27 @@ const tests = {
       loaded(200 - at); assert.ok(at + a.currentTime >= 3, suffix + ' goes on at ' + (at + a.currentTime)); P.stop();
     }
   },
+  // Crossfade on the TV: about as many seconds are preloaded whatever bit rate the server converts to
+  async 'preload for a crossfade: by the bit rate that really arrives'() {
+    const rates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+    const mp3 = (kbit, first, tag) => { // 100 s of MP3 frames at 48 kHz, the first one with a rate of its own, behind a tag
+      const f = (k) => { const b = Buffer.alloc(3 * k); b[0] = 255; b[1] = 251; b[2] = rates.indexOf(k) << 4 | 4; return b; };
+      const id3 = Buffer.alloc(tag ? 10 + tag : 0); if (tag) { id3.write('ID3'); id3[8] = tag >> 7; id3[9] = tag & 127; }
+      return Buffer.concat([id3, f(first || kbit), ...Array(4166).fill(f(kbit))]);
+    };
+    for (const [kbit, first, tag, junk] of [[96], [96, 32, 500], [128, 0, 45], [320], [320, 64], [320, 0, 0, true]]) {
+      const { w, P, els } = browser(), a = els[0], data = mp3(kbit, first, tag); let sent = 0;
+      if (junk) data.fill(7, 0, 4); // unreadable: the safe amount
+      w.AudioContext = function () { return { state: 'running', currentTime: 0, decodeAudioData() {} }; };
+      w.AbortController = AbortController; w.Uint8Array = Uint8Array;
+      w.fetch = async () => ({ ok: true, body: { getReader: () => ({ read: async () => { const value = new Uint8Array(data.subarray(sent, sent += 16384)); return value.length ? { value } : { done: true }; } }) } });
+      w.settings.maxBitRate = 0; w.settings.crossfade = 6;
+      P.playList([{ id: 'a', title: 'a', duration: 200, suffix: 'flac', bitRate: 900 }, { id: 'b', title: 'b', duration: 200, suffix: 'opus', bitRate: 98 }], 0);
+      a.duration = 200; a.paused = false; a.currentTime = 180; a.fire('timeupdate'); await new Promise((r) => setTimeout(r, 30));
+      const secs = sent / kbit / 125; assert.ok(secs > 24 && secs < 30, kbit + ' kbit/s: ' + secs.toFixed(1) + ' s');
+      P.stop();
+    }
+  },
   // The TV: more songs of the same years, also for a journey that came from the iPhone, and only while it is the one that plays
   async 'time machine on the TV: more music, name in its language'() {
     const { w, P, els } = browser(), asked = [];

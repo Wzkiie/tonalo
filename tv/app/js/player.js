@@ -125,13 +125,29 @@ var Player = (function () {
   function biasLat() { var v = +U.store.get('xfBias', 0.08); return v >= 0 && v < 0.5 ? v : 0.08; }
   function playLat() { return rawLat() + biasLat(); }
 
+  // Bit rate (kbit/s) of the MP3 that begins at 'at', the higher one of its first two frames (the first may only hold information).
+  // 0: not to be told from these bytes
+  var MP3_RATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], MP3_HZ = [44100, 48000, 32000];
+  function mp3Rate(v, at) {
+    var best = 0;
+    for (var n = 0; n < 2; n++) {
+      if (at + 3 >= v.length || v[at] !== 255 || (v[at + 1] & 254) !== 250) return 0; // MPEG 1 Layer 3
+      var r = MP3_RATES[v[at + 2] >> 4], hz = MP3_HZ[(v[at + 2] >> 2) & 3];
+      if (!r || !hz) return 0;
+      best = Math.max(best, r);
+      at += Math.floor(144000 * r / hz) + ((v[at + 2] >> 1) & 1);
+    }
+    return best;
+  }
+
   // Anfang des nächsten Songs holen (als MP3 vom Server, wie ihn der Player nachher auch bekommt) und dekodieren
   function prepareBridge(ni) {
     var nb = queue[ni], a = acx();
     if (!nb || !a || (prep && prep.id === nb.id) || !window.fetch || !window.AbortController) return;
     var p = prep = { id: nb.id, buf: null, state: 'loading' };
     // As much as the change can need, not more: decoded, each second takes 0.35 MB, and the TV restarts apps that need too much
-    var rate = (untouched(nb, 320, 'mp3') ? +nb.bitRate : 320) * 125, want = Math.ceil((crossfadeSecs() + 18) * rate * 1.1), ctl = new AbortController(), chunks = [], got = 0;
+    var asIs = untouched(nb, 320, 'mp3'), ctl = new AbortController(), chunks = [], got = 0, want = need(asIs ? +nb.bitRate : 320);
+    function need(kbit) { return Math.ceil((crossfadeSecs() + 18) * kbit * 125 * 1.1); }
     function fail(e) { if (prep === p) p.state = 'fail'; console.warn('Überblenden: Vorladen fehlgeschlagen', e && e.message || e); }
     fetch(API.streamUrl(nb.id, { maxBitRate: 320, format: 'mp3' }), { signal: ctl.signal }).then(function (res) {
       if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
@@ -140,8 +156,11 @@ var Player = (function () {
         return rd.read().then(function (x) {
           if (x.done) return;
           // The cover inside an untouched MP3 comes before the sound and can be larger than all of it
-          var v = x.value;
-          if (!got && v.length > 10 && v[0] === 73 && v[1] === 68 && v[2] === 51) want += Math.min(12e6, (v[6] << 21) + (v[7] << 14) + (v[8] << 7) + v[9]);
+          var v = x.value, tag = !got && v.length > 10 && v[0] === 73 && v[1] === 68 && v[2] === 51 ? 10 + (v[6] << 21) + (v[7] << 14) + (v[8] << 7) + v[9] : 0;
+          if (!got) {
+            // Converted from a small file (Opus) the server uses that one's low bit rate, not 320: the same bytes would be over a minute
+            want = need(!asIs && mp3Rate(v, tag) || (asIs ? +nb.bitRate : 320)) + Math.min(12e6, tag);
+          }
           chunks.push(v); got += v.length;
           if (got >= want) { ctl.abort(); return; }
           return pump();
