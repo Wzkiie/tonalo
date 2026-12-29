@@ -337,6 +337,72 @@ struct MonthsScene: View {
     }
 }
 
+/// The time machine: stars rush past while the years run back, then the year stands still.
+struct JourneyScene: View {
+    let shown: Bool
+    private static let stars = (0..<70).map { i in (angle: Double(i) * 2.399, at: Double((i * 37) % 70) / 70) }
+
+    var body: some View {
+        SceneClock(shown: shown, length: 7, still: 5) { t in
+            let way = ease(t, 0.8, 3.6), rush = pulse(t, 0.8, 3.7, soft: 0.6), there = ease(t, 3.5, 3.9)
+            let hue = 0.76 + way * 0.11, glow = Color(hue: hue, saturation: 0.75, brightness: 1)
+            ZStack {
+                Color(red: 0.03, green: 0.02, blue: 0.09)
+                RadialGradient(colors: [glow.opacity(0.4), .clear], center: .center, startRadius: 0, endRadius: 170)
+                Canvas { g, size in
+                    for s in Self.stars {
+                        let far = (s.at + t * 0.03 + way * 3).truncatingRemainder(dividingBy: 1), r = far * far * 210
+                        func at(_ r: Double) -> CGPoint { CGPoint(x: size.width / 2 + cos(s.angle) * r, y: size.height / 2 + sin(s.angle) * r) }
+                        var path = Path()
+                        path.move(to: at(r))
+                        path.addLine(to: at(r + 1 + rush * far * 34))
+                        g.stroke(path, with: .color(.white.opacity(0.2 + far * 0.8)), style: .init(lineWidth: 0.6 + far * 1.4, lineCap: .round))
+                    }
+                }
+                Text(String(Int((2027 - way * 40).rounded())))
+                    .font(.system(size: 86, weight: .black)).monospacedDigit().tracking(-3)
+                    .foregroundStyle(LinearGradient(colors: [.white, .white, glow], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: glow.opacity(0.8), radius: 18)
+                    .scaleEffect(1 - rush * 0.14 + there * 0.06)
+            }
+            .frame(width: 300, height: 230)
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+        }
+    }
+}
+
+/// Cards that fan out covers where there was only a symbol.
+struct CoversScene: View {
+    let shown: Bool
+
+    var body: some View {
+        SceneClock(shown: shown, length: 6, still: 3) { t in
+            HStack(spacing: 16) {
+                card("shuffle", 0.62, [(.orange, .red), (.teal, .blue), (.pink, .purple)], pulse(t, 0.7, 5.6, soft: 0.7))
+                card("heart.fill", 0.92, [(.mint, .teal), (.yellow, .orange), (.indigo, .purple)], pulse(t, 1.2, 5.8, soft: 0.7))
+            }
+        }
+    }
+
+    private func card(_ icon: String, _ hue: Double, _ looks: [(Color, Color)], _ open: Double) -> some View {
+        ZStack {
+            LinearGradient(colors: [Color(hue: hue, saturation: 0.62, brightness: 0.82), Color(hue: hue, saturation: 0.8, brightness: 0.3)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: icon).font(.system(size: 44, weight: .semibold)).foregroundStyle(.white).opacity(1 - open)
+            ForEach([2, 1, 0], id: \.self) { i in
+                let side: Double = i == 0 ? 0 : i == 1 ? -1 : 1
+                RoundedRectangle(cornerRadius: 8).fill(cover(looks[i].0, looks[i].1))
+                    .frame(width: i == 0 ? 72 : 58, height: i == 0 ? 72 : 58)
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+                    .rotationEffect(.degrees(side * 13 * open)).offset(x: side * 36 * open, y: i == 0 ? 0 : 4)
+                    .scaleEffect(0.6 + open * 0.4).opacity(open)
+            }
+        }
+        .frame(width: 142, height: 142)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 /// The logo, with a symbol for everything new floating around it.
 struct WelcomeScene: View {
     let shown: Bool

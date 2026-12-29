@@ -23,7 +23,7 @@ struct AppRelease: Identifiable {
 
     struct Point { let icon: String; let text: LocalizedStringKey }
 
-    enum Visual { case dj, devices, playing, refresh, heal, pace, sleep, episodes, years, months }
+    enum Visual { case dj, devices, playing, refresh, heal, pace, sleep, episodes, years, months, journey, covers }
 
     /// These get a page of their own, the small ones share the last.
     var big: [Item] { items.filter { !$0.small } }
@@ -32,6 +32,20 @@ struct AppRelease: Identifiable {
 
 enum WhatsNew {
     static let releases: [AppRelease] = [
+        AppRelease(version: "27.1", items: [
+            .init(icon: "clock.arrow.circlepath", color: .purple, title: "Travel through time",
+                  text: "Pick a year or a decade, set off, and hear only music from it. The time machine is at the top of Home, right under your favorites.",
+                  visual: .journey, points: [
+                    .init(icon: "infinity", text: "The music of that time goes on until you play something else"),
+                    .init(icon: "desktopcomputer", text: "Take your journey along to your paired computer and back"),
+                    .init(icon: "bolt.fill", text: "Opens at once and notices new music on your server"),
+                  ]),
+            .init(icon: "square.stack.fill", color: .blue, title: "Your covers in the picture",
+                  text: "Mixes and radios on Home now show covers from your own library.",
+                  visual: .covers, points: [
+                    .init(icon: "magnifyingglass", text: "The genres in Search have covers and the number of songs, too"),
+                  ]),
+        ]),
         AppRelease(version: "26.5", items: [
             .init(icon: "waveform.path.ecg", color: .teal, title: "Audiobooks that keep going",
                   text: "A damaged file or a lost connection no longer simply ends your audiobook. Tonalo helps itself.",
@@ -427,6 +441,8 @@ private struct WhatsNewPage: View {
         case .episodes: EpisodeScene(shown: shown, tint: item.color)
         case .years: YearsScene(shown: shown)
         case .months: MonthsScene(shown: shown, tint: item.color)
+        case .journey: JourneyScene(shown: shown)
+        case .covers: CoversScene(shown: shown)
         case nil:
             Image(systemName: item.icon)
                 .font(.system(size: 52, weight: .semibold))
