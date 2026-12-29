@@ -192,7 +192,7 @@ var UI = (function () {
   // Bild für Radiosender und Endlos-Radios: Farbverlauf (fest pro Name) mit Symbol, als Bild-Adresse
   function radioHue(name) {
     var hue = parseInt(md5(String(name || '').toLowerCase()).slice(0, 6), 16) % 360;
-    return U.desktop && hue > 115 && hue < 165 ? hue + 60 : hue; // no bright green
+    return hue > 115 && hue < 165 ? hue + 60 : hue; // no bright green
   }
   function radioArt(name, iconName) {
     var hue = radioHue(name);
@@ -204,7 +204,22 @@ var UI = (function () {
   }
 
   // ---- Colored cards and tiles with real covers, as on the iPhone (ios/Tonalo/Views/CardArt.swift). Looks: css/cards.css.
-  // Only on the computer so far. For the TV: drop the U.desktop here and in views.js, and the html.desktop in cards.css
+  // On the TV what comes from the server for them waits in one line, API and pictures together: two at once, so that the start and the
+  // music don't falter. The computer has no such line
+  var inLine = (function () {
+    var busy = 0, waiting = [];
+    function next() {
+      while (busy < 2 && waiting.length) { busy++; waiting.shift()(); }
+    }
+    function free() { busy--; next(); }
+    return function (load) {
+      if (U.desktop) return load();
+      return new Promise(function (done, fail) {
+        waiting.push(function () { load().then(function (r) { free(); done(r); }, function (e) { free(); fail(e); }); });
+        next();
+      });
+    };
+  })();
 
   // The covers for them, asked for once per account and kept in memory only. Four requests at once, no more
   var CardCovers = (function () {
@@ -226,7 +241,7 @@ var UI = (function () {
       // The API always asks for the account of the moment: covers of one never end up with the other
       if (account() !== job.account) { job.fail(new Error('account changed')); return; }
       busy++;
-      ask(job.key).then(function (list) {
+      inLine(function () { return ask(job.key); }).then(function (list) {
         if (account() !== job.account) throw new Error('account changed');
         return list;
       }).then(job.done, job.fail).then(function () { busy--; next(); });
@@ -249,24 +264,30 @@ var UI = (function () {
   // Calls fn once el is really on screen (the covers of a list load 600 px ahead, too early for a request per tile)
   var eyes = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
+      var el = en.target;
+      clearTimeout(el._stay);
       if (!en.isIntersecting) return;
-      eyes.unobserve(en.target);
-      var fn = en.target._seen;
-      en.target._seen = null;
-      if (fn) fn();
+      // On the TV only what stays for a moment: rows that rush by while scrolling ask for nothing
+      if (U.desktop) see(el); else el._stay = setTimeout(function () { see(el); }, 300);
     });
   }) : null;
+  function see(el) {
+    eyes.unobserve(el);
+    var fn = el._seen;
+    el._seen = null;
+    if (fn) fn();
+  }
   function whenSeen(el, fn) { if (!eyes) { fn(); return; } el._seen = fn; eyes.observe(el); }
 
   // A loaded picture, or null if there is none
   function picture(id, size, artist) {
-    return new Promise(function (done) {
+    return inLine(function () { return new Promise(function (done) {
       var img = h('img', { alt: '' });
       if (artist) img.crossOrigin = 'anonymous';
       img.onload = function () { done(artist && isPlaceholder(img) ? null : img); };
       img.onerror = function () { done(null); };
       img.src = API.cover(id, size);
-    });
+    }); });
   }
   // The first ones that can be shown: albums without a cover are left out
   function pictures(ids, count) {
@@ -306,7 +327,7 @@ var UI = (function () {
     if (o.covers) showCovers(el, fan, o.covers, 3);
     else if (o.artist) {
       whenSeen(el, function () {
-        picture(o.artist, 300, true).then(function (img) {
+        picture(o.artist, U.desktop ? 300 : 200, true).then(function (img) {
           if (!img) return;
           fan.appendChild(h('div.art-face', null, img));
           fan.offsetWidth;
@@ -365,21 +386,11 @@ var UI = (function () {
   }
 
   function radioCard(o) {
-    if (U.desktop) {
-      if (o.hue === undefined) o.hue = radioHue(o.artName || o.title);
-      var c = h('button.card.radio-card.art-card.focusable', { onclick: o.onClick, title: longName(o.title, 11, 24) ? o.title : null }, cardArt(o), h('span.card-play', null, icon('play')), h('div.card-sub', { text: o.sub || '' }));
-      if (o.onOptions) c.addEventListener('options', o.onOptions);
-      return o.from ? marks(c, o.from) : c;
-    }
-    var el = h('button.card.radio-card.focusable', { onclick: o.onClick },
-      h('div.cover', null, h('img.loaded', { alt: '', src: radioArt(o.artName || o.title, o.icon) }), o.live ? h('span.live-badge', { text: 'LIVE' }) : null),
-      h('span.card-play', null, icon('play')),
-      h('div.card-title.ellipsis', { text: o.title }),
-      h('div.card-sub', { text: o.sub || '' })
-    );
-    if (o.playing) el.classList.add('playing');
-    if (o.onOptions) el.addEventListener('options', o.onOptions);
-    return el;
+    if (o.hue === undefined) o.hue = radioHue(o.artName || o.title);
+    var c = h('button.card.radio-card.art-card.focusable', { onclick: o.onClick, title: longName(o.title, 11, 24) ? o.title : null }, cardArt(o), h('span.card-play', null, icon('play')), h('div.card-sub', { text: o.sub || '' }));
+    if (o.playing) c.classList.add('playing');
+    if (o.onOptions) c.addEventListener('options', o.onOptions);
+    return o.from ? marks(c, o.from) : c;
   }
 
   function stationCard(st, list) {
@@ -408,7 +419,7 @@ var UI = (function () {
     var cur = Player.current();
     if (cur && cur.artist) {
       cards.push(radioCard({ title: T('Mehr wie {name}', { name: cur.artist }), sub: T('Radio zum Song, der gerade läuft'), artName: cur.artist,
-        hue: 270, icon: U.desktop ? 'artist' : undefined, artist: cur.artistId,
+        hue: 270, icon: 'artist', artist: cur.artistId,
         onClick: function () { Menus.radio(cur.id, cur); } }));
     }
     genres.forEach(function (g) {

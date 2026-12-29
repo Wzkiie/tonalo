@@ -3,10 +3,6 @@ var Views = (function () {
   'use strict';
   var h = U.h, A = U.asArray;
 
-  // Kachelfarben für Genres
-  var TILE_COLORS = ['#2f6fdb', '#c2410c', '#0f766e', '#be123c', '#a16207', '#4338ca', '#4d7c0f', '#0e7490', '#9d174d',
-    '#b45309', '#15803d', '#1d4ed8', '#b91c1c', '#0369a1', '#7c2d12', '#334155'];
-  function tileColor(i) { return TILE_COLORS[i % TILE_COLORS.length]; }
   function hexRgb(hex) { var n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 
   function view(cls) { return h('div.view' + (cls ? '.' + cls : '')); }
@@ -342,13 +338,7 @@ var Views = (function () {
   // ---------------- Genres
   function genreTiles(list) {
     var grid = h('div.genre-grid.nav-container');
-    list.forEach(function (g, i) {
-      if (U.desktop) { grid.appendChild(UI.genreTile(g)); return; }
-      grid.appendChild(h('button.genre.focusable', {
-        style: 'background:' + tileColor(i),
-        onclick: function () { App.go('genre', { name: g.value, color: tileColor(i) }); }
-      }, h('div.genre-name', { text: g.value }), h('div.genre-sub', { text: T.n(g.albumCount || 0, '{n} Album', '{n} Alben') })));
-    });
+    list.forEach(function (g) { grid.appendChild(UI.genreTile(g)); });
     return grid;
   }
 
@@ -363,7 +353,7 @@ var Views = (function () {
 
   function genre(params) {
     var el = view('detail');
-    UI.heroBg(el, null, hexRgb(U.desktop ? UI.genreColor(params.name) : params.color || '#535353'));
+    UI.heroBg(el, null, hexRgb(UI.genreColor(params.name)));
     el.appendChild(h('div.hero', { style: 'padding-top:80px' }, h('div.hero-info', null,
       h('div.hero-type', { text: T('Genre') }),
       h('h1.hero-title' + (titleClass(params.name) ? '.' + titleClass(params.name) : ''), { text: params.name })
